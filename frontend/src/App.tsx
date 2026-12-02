@@ -289,69 +289,81 @@ export default function App() {
     }
   }
 
-  const navItems: { id: NavPage; label: string }[] = [
-    { id: 'studio', label: 'Lock Studio' },
-    { id: 'templates', label: 'Templates' },
-    { id: 'learn', label: 'Learn' },
-    { id: 'extract', label: 'Unlock' },
+  const navItems: { id: NavPage; code: string; label: string }[] = [
+    { id: 'studio', code: '01', label: 'LOCK' },
+    { id: 'templates', code: '02', label: 'TEMPLATES' },
+    { id: 'learn', code: '03', label: 'ANATOMY' },
+    { id: 'extract', code: '04', label: 'UNLOCK' },
   ]
 
   return (
     <div className="dusk-light-stage min-h-screen text-[#171214]">
-      {/* Warm Dusk Topbar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0d0a0c]/92 text-[#fff6ea] backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-5 sm:px-10">
+      {/* Architectural Optical Darkroom Rail */}
+      <header className="optical-header sticky top-0 z-30 text-[#fff6ea] backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1280px] items-stretch justify-between px-4 sm:px-8">
           <button
             type="button"
             onClick={() => navigate('studio')}
-            className="font-display group inline-flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[#fff6ea]"
+            className="font-display group inline-flex items-center gap-3 pr-4 text-base font-extrabold tracking-tight text-[#fff6ea]"
           >
-            <img
-              src="/pixlocket-logo.png"
-              alt="PixLocket logo"
-              width={32}
-              height={32}
-              className="h-8 w-8 rounded-lg object-cover ring-1 ring-[#ffb24d]/35 transition-transform duration-300 group-hover:scale-105 group-hover:shadow-[0_0_16px_rgba(245,158,11,0.5)]"
-            />
-            <span>pixlocket</span>
+            <span className="chamfer-sm inline-flex h-8 w-8 items-center justify-center bg-gradient-to-br from-[#ffb24d]/50 to-[#ea580c]/30 p-[1px] transition-transform duration-300 group-hover:scale-105">
+              <img
+                src="/pixlocket-logo.png"
+                alt="PixLocket logo"
+                width={30}
+                height={30}
+                className="chamfer-sm h-full w-full object-cover"
+              />
+            </span>
+            <span className="tracking-[-0.02em]">pixlocket</span>
+            <span className="hidden border-l border-white/15 pl-2.5 font-mono text-[10px] font-medium tracking-[0.14em] text-[#ffb24d]/75 xl:inline">
+              0x89504E47
+            </span>
           </button>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden items-center gap-8 md:flex" aria-label="Main navigation">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={page === item.id ? 'page' : undefined}
-                onClick={() => navigate(item.id)}
-                className={`nav-link py-1 text-[15px] font-medium transition ${
-                  page === item.id ? 'text-[#ffb24d]' : 'text-[#d8c4b4] hover:text-[#fff6ea]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+          {/* Desktop Machined Channel Strip */}
+          <nav className="hidden items-stretch divide-x divide-white/10 border-x border-white/10 md:flex" aria-label="Main navigation">
+            {navItems.map((item) => {
+              const active = page === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => navigate(item.id)}
+                  className={`optical-channel inline-flex items-center gap-2 px-5 font-mono text-[11px] font-medium tracking-[0.14em] ${
+                    active ? 'text-[#ffb24d]' : 'text-[#ccb7a6] hover:bg-white/[0.03] hover:text-[#fff6ea]'
+                  }`}
+                >
+                  <span className={active ? 'text-[#ea580c]' : 'text-white/35'}>{item.code}</span>
+                  <span>{item.label}</span>
+                </button>
+              )
+            })}
           </nav>
 
-          <div className="flex items-center gap-4">
-            <span className="hidden items-center gap-2 font-mono text-[11px] text-[#cbb6a6] sm:inline-flex">
-              <span className={`h-2 w-2 rounded-full ${backendOk === false ? 'bg-[#ef4444]' : 'bg-[#f59e0b] animate-beacon'}`} />
-              {backendOk === false ? 'Offline' : 'Local Studio'}
+          <div className="flex items-center gap-3.5 pl-4">
+            <span className="hidden items-center gap-2 border border-white/10 bg-black/40 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] text-[#cbb6a6] sm:inline-flex">
+              <span className={`h-1.5 w-1.5 ${backendOk === false ? 'bg-[#ef4444]' : 'bg-[#f59e0b] animate-beacon'}`} />
+              {backendOk === false ? 'OFFLINE' : 'LOCAL // READY'}
             </span>
 
             <button
               type="button"
               onClick={() => navigate('extract')}
-              className="hidden rounded-full bg-gradient-to-r from-[#ea580c] to-[#f59e0b] px-4 py-1.5 text-xs font-semibold text-white shadow-md shadow-[#ea580c]/25 transition hover:brightness-110 sm:inline-flex"
+              className="chamfer-sm group hidden bg-gradient-to-r from-[#ffb24d] to-[#ea580c] p-[1px] transition-transform duration-200 hover:-translate-y-0.5 sm:inline-flex"
             >
-              Open Photo
+              <span className="chamfer-sm inline-flex items-center gap-2 bg-[#140d10] px-3.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.12em] text-[#fff6ea] transition-colors group-hover:bg-[#ea580c] group-hover:text-white">
+                <span className="text-[#ffb24d] group-hover:text-white">[+]</span>
+                <span>DECODE .PNG</span>
+              </span>
             </button>
 
             <button
               type="button"
               aria-label="Toggle navigation menu"
               onClick={() => setMobileNavOpen((v) => !v)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-[#fff6ea] md:hidden"
+              className="chamfer-sm inline-flex h-9 w-9 items-center justify-center border border-white/15 bg-white/5 text-[#fff6ea] md:hidden"
             >
               {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -367,12 +379,15 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => navigate(item.id)}
-                  className={`flex items-center justify-between py-3.5 text-left text-base font-semibold ${
+                  className={`flex items-center justify-between py-3.5 text-left font-mono text-xs font-semibold tracking-[0.14em] ${
                     page === item.id ? 'text-[#ffb24d]' : 'text-[#fff6ea]'
                   }`}
                 >
-                  <span>{item.label}</span>
-                  <span className="font-mono text-xs text-[#cbb6a6]">→</span>
+                  <span>
+                    <span className="mr-2.5 text-white/40">{item.code}</span>
+                    {item.label}
+                  </span>
+                  <span className="text-[#cbb6a6]">→</span>
                 </button>
               ))}
             </div>

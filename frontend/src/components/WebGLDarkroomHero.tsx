@@ -435,8 +435,8 @@ export function WebGLDarkroomHero({ onStartStudio, onOpenUnlock, onOpenTemplates
             photo. A warm picture on the surface—a living web page underneath.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3.5">
-            {/* Button 1: Optical Locket Capsule (Cursor spotlight + specular glint + rotating aperture coin) */}
+          <div className="mt-9 flex flex-wrap items-center gap-4">
+            {/* Action 01: Chamfered Optical Lock Blade (Top-Left + Bottom-Right 13px bevel cut) */}
             <button
               type="button"
               onClick={onStartStudio}
@@ -445,16 +445,21 @@ export function WebGLDarkroomHero({ onStartStudio, onOpenUnlock, onOpenTemplates
                 e.currentTarget.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(1)}px`)
                 e.currentTarget.style.setProperty('--my', `${(e.clientY - r.top).toFixed(1)}px`)
               }}
-              className="pill-lock-primary group inline-flex h-12 items-center gap-3 rounded-full pl-2 pr-5 text-sm font-semibold text-white"
+              className="blade-shell blade-shell-lock chamfer-a group"
             >
-              <span className="pill-lock-coin relative z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0d0a0c]/85 text-[#ffb24d] ring-1 ring-white/20">
-                <Lock className="h-3.5 w-3.5" />
+              <span className="blade-face-lock chamfer-a h-[52px] gap-3.5 pl-3 pr-5 text-white">
+                <span className="blade-reticle chamfer-sm relative z-10 inline-flex h-8 w-8 items-center justify-center border border-[#ffb24d]/45 bg-[#0d0a0c]/85 text-[#ffb24d]">
+                  <Lock className="h-3.5 w-3.5" />
+                </span>
+                <span className="relative z-10 flex flex-col items-start text-left leading-none">
+                  <span className="font-mono text-[9px] tracking-[0.18em] text-[#ffd79a]/90">01 // SEAL .PNG</span>
+                  <span className="mt-1 text-sm font-bold tracking-[-0.01em] text-white">Create a PixLocket</span>
+                </span>
+                <ArrowDownRight className="relative z-10 ml-1 h-4 w-4 text-[#ffe7c2] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
               </span>
-              <span className="relative z-10 tracking-[-0.01em]">Create a PixLocket</span>
-              <ArrowDownRight className="relative z-10 h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
             </button>
 
-            {/* Button 2: Miniature Fluted Split-Shutter Pill (Curtains part open on hover to expose sunset gold) */}
+            {/* Action 02: Opposing Chamfer Split-Shutter Blade (Bottom-Left + Top-Right 13px bevel cut) */}
             <button
               type="button"
               onClick={onOpenUnlock}
@@ -463,27 +468,36 @@ export function WebGLDarkroomHero({ onStartStudio, onOpenUnlock, onOpenTemplates
                 e.currentTarget.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(1)}px`)
                 e.currentTarget.style.setProperty('--my', `${(e.clientY - r.top).toFixed(1)}px`)
               }}
-              className="pill-unlock-shutter group inline-flex h-12 items-center gap-2.5 rounded-full pl-2 pr-5 text-sm font-semibold text-[#fff6ea]"
+              className="blade-shell blade-shell-unlock chamfer-b group"
             >
-              <span aria-hidden="true" className="pill-shutter-l" />
-              <span aria-hidden="true" className="pill-shutter-r" />
-              <span className="relative z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#fbbf24]/35 bg-[#0d0a0c]/80 text-[#ffb24d]">
-                <KeyRound className="pill-key-spin h-3.5 w-3.5" />
-              </span>
-              <span className="relative z-10 tracking-[-0.01em] transition-colors duration-300 group-hover:text-white">
-                Unlock a Photo
+              <span className="blade-face-unlock chamfer-b h-[52px] gap-3.5 pl-3 pr-5 text-[#fff6ea]">
+                <span aria-hidden="true" className="blade-shutter-l" />
+                <span aria-hidden="true" className="blade-shutter-r" />
+                <span className="chamfer-sm relative z-10 inline-flex h-8 w-8 items-center justify-center border border-[#ffb24d]/45 bg-[#0d0a0c]/90 text-[#ffb24d]">
+                  <KeyRound className="blade-key-dial h-3.5 w-3.5" />
+                </span>
+                <span className="relative z-10 flex flex-col items-start text-left leading-none">
+                  <span className="font-mono text-[9px] tracking-[0.18em] text-[#ffb24d]/85 transition-colors group-hover:text-white/90">
+                    02 // SPLIT .HTML
+                  </span>
+                  <span className="mt-1 text-sm font-bold tracking-[-0.01em] text-[#fff6ea] transition-colors group-hover:text-white">
+                    Unlock a Photo
+                  </span>
+                </span>
               </span>
             </button>
 
-            {/* Link 3: Matching Frosted Darkroom Templates Pill */}
+            {/* Action 03: Unboxed Architectural Coordinate Index (Zero generic pill outline) */}
             <button
               type="button"
               onClick={onOpenTemplates}
-              className="group inline-flex h-12 items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 text-sm font-semibold text-[#ecd8c6] transition duration-200 hover:border-[#ffb24d]/45 hover:bg-[#ea580c]/15 hover:text-[#fff6ea]"
+              className="group inline-flex items-center gap-2.5 border-b border-dashed border-[#ffb24d]/35 px-2 py-2.5 font-mono text-xs font-medium tracking-[0.12em] text-[#e7cfba] transition hover:border-[#ffb24d] hover:text-[#fff6ea]"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b] animate-beacon" />
-              <span>10 free templates</span>
+              <span className="text-[#ffb24d]">[</span>
+              <span className="h-1.5 w-1.5 bg-[#f59e0b] animate-beacon" />
+              <span>10 TEMPLATES</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#ffb24d] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              <span className="text-[#ffb24d]">]</span>
             </button>
           </div>
         </div>
