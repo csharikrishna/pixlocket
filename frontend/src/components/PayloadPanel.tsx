@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ArrowUpRight, Code2, Eye, FileCode2, FolderArchive, LayoutTemplate, Upload } from 'lucide-react'
-import type { PayloadMode, TemplateSpec, UploadedBundleFile } from '../types'
+import type { OutputFormat, PayloadMode, TemplateSpec, UploadedBundleFile } from '../types'
 import { arrayBufferToBase64, prettyBytes } from '../utils/binary'
 
 interface PayloadPanelProps {
@@ -26,6 +26,8 @@ interface PayloadPanelProps {
   onUploadBundleFiles: (files: UploadedBundleFile[]) => void
   polyglot: boolean
   onPolyglotChange: (val: boolean) => void
+  outputFormat: OutputFormat
+  onOutputFormatChange: (fmt: OutputFormat) => void
   canBuild: boolean
   building: boolean
   onBuild: () => void
@@ -56,6 +58,8 @@ export function PayloadPanel({
   onUploadBundleFiles,
   polyglot,
   onPolyglotChange,
+  outputFormat,
+  onOutputFormatChange,
   canBuild,
   building,
   onBuild,
@@ -175,7 +179,7 @@ export function PayloadPanel({
           }`}
         >
           <FolderArchive className="h-3.5 w-3.5" />
-          <span>Codebase</span>
+          <span>.ZIP / Files</span>
         </button>
       </div>
 
@@ -328,7 +332,7 @@ export function PayloadPanel({
               className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#d8c8b6] bg-[#faf4eb]/80 px-3 py-3 text-xs font-semibold text-[#171214] transition hover:border-[#ea580c]"
             >
               <FolderArchive className="h-4 w-4 text-[#ea580c]" />
-              <span>Upload .zip codebase</span>
+              <span>Upload any .zip archive</span>
             </button>
             <input
               ref={zipFileRef}
@@ -344,7 +348,7 @@ export function PayloadPanel({
               className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#d8c8b6] bg-[#faf4eb]/80 px-3 py-3 text-xs font-semibold text-[#171214] transition hover:border-[#ea580c]"
             >
               <Code2 className="h-4 w-4 text-[#ea580c]" />
-              <span>Select project folder</span>
+              <span>Select any folder</span>
             </button>
             <input
               ref={folderInputRef}
@@ -408,28 +412,64 @@ export function PayloadPanel({
           )}
 
           <p className="text-xs text-[#6c5d58]">
-            Inlines local CSS, JS, ES modules, images, fonts, and JSON in memory without touching server disk.
+            Websites (<code>index.html</code>) bundle live; any non-HTML ZIP or files pack into a downloadable Archive Vault inside the image.
           </p>
         </div>
       )}
 
       {bundleError && <p className="mt-2 font-mono text-xs text-[#dc2626]">{bundleError}</p>}
 
-      {/* Polyglot toggle */}
-      <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#e4d8ca] bg-[#faf4eb]/80 px-3.5 py-2.5 transition hover:border-[#ea580c]/50">
-        <input
-          type="checkbox"
-          checked={polyglot}
-          onChange={(e) => onPolyglotChange(e.target.checked)}
-          className="mt-0.5 h-4 w-4 accent-[#ea580c]"
-        />
-        <div className="text-xs">
-          <div className="font-semibold text-[#171214]">Dual-nature polyglot mode (PNG ↔ HTML)</div>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-[#6c5d58]">
-            Stays a valid image everywhere and launches your page when unlocked or renamed to <code>.html</code>.
-          </p>
+      {/* Output Image Format Selector */}
+      <div className="mt-4 rounded-xl border border-[#e4d8ca] bg-[#faf4eb]/80 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-[#171214]">Output image format</span>
+          <div className="inline-flex rounded-lg border border-[#e4d8ca] bg-white p-0.5 font-mono text-[11px]">
+            {(
+              [
+                { id: 'png', label: 'PNG (.png)' },
+                { id: 'jpeg', label: 'JPEG (.jpg)' },
+                { id: 'webp', label: 'WebP (.webp)' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onOutputFormatChange(opt.id)}
+                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                  outputFormat === opt.id
+                    ? 'bg-[#0d0a0c] text-[#fff6ea]'
+                    : 'text-[#6c5d58] hover:text-[#171214]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </label>
+        <p className="mt-1 text-[11px] text-[#6c5d58]">
+          {outputFormat === 'png'
+            ? 'True dual-nature PNG (renamable to .html and unlockable via /unlock).'
+            : `Converts cover to ${outputFormat.toUpperCase()} and hides the compressed payload inside container metadata.`}
+        </p>
+      </div>
+
+      {/* Polyglot toggle (PNG only) */}
+      {outputFormat === 'png' && (
+        <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-[#e4d8ca] bg-[#faf4eb]/80 px-3.5 py-2.5 transition hover:border-[#ea580c]/50">
+          <input
+            type="checkbox"
+            checked={polyglot}
+            onChange={(e) => onPolyglotChange(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-[#ea580c]"
+          />
+          <div className="text-xs">
+            <div className="font-semibold text-[#171214]">Dual-nature polyglot mode (PNG ↔ HTML)</div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6c5d58]">
+              Stays a valid image everywhere and launches your page when unlocked or renamed to <code>.html</code>.
+            </p>
+          </div>
+        </label>
+      )}
 
       <button
         type="button"
@@ -437,7 +477,11 @@ export function PayloadPanel({
         onClick={onBuild}
         className="btn-slide mt-4 flex h-12 w-full items-center justify-between rounded-full bg-gradient-to-r from-[#ea580c] to-[#f59e0b] px-6 text-sm font-semibold text-white shadow-lg shadow-[#ea580c]/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
       >
-        <span className="btn-label">{building ? 'Building PixLocket PNG…' : 'Build PixLocket PNG'}</span>
+        <span className="btn-label">
+          {building
+            ? `Building PixLocket ${outputFormat.toUpperCase()}…`
+            : `Build PixLocket ${outputFormat.toUpperCase()}`}
+        </span>
         <ArrowUpRight className="btn-arrow h-4 w-4" />
       </button>
 

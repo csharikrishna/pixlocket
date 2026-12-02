@@ -48,7 +48,10 @@ export function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1500)
 }
 
-export async function fileToPngBlob(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+export async function fileToFormatBlob(
+  file: File,
+  format: 'png' | 'jpeg' | 'webp' = 'png'
+): Promise<{ blob: Blob; width: number; height: number }> {
   const bitmap = await createImageBitmap(file)
   let width = bitmap.width
   let height = bitmap.height
@@ -57,17 +60,24 @@ export async function fileToPngBlob(file: File): Promise<{ blob: Blob; width: nu
     throw new Error('This image exceeds the 24-megapixel limit.')
   }
 
+  const mime = format === 'jpeg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png'
   const encodeCanvas = async (w: number, h: number): Promise<Blob> => {
     const canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
-    const context = canvas.getContext('2d', { alpha: true })
+    const context = canvas.getContext('2d', { alpha: format !== 'jpeg' })
     if (!context) throw new Error('Could not initialize 2D canvas context.')
+    if (format === 'jpeg') {
+      context.fillStyle = '#0d0a0c'
+      context.fillRect(0, 0, w, h)
+    }
     context.drawImage(bitmap, 0, 0, w, h)
     return new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
-        (result) => (result ? resolve(result) : reject(new Error('Could not convert this image to PNG.'))),
-        'image/png'
+        (result) =>
+          result ? resolve(result) : reject(new Error(`Could not convert this image to ${format.toUpperCase()}.`)),
+        mime,
+        format === 'png' ? undefined : 0.92
       )
     })
   }
@@ -88,7 +98,11 @@ export async function fileToPngBlob(file: File): Promise<{ blob: Blob; width: nu
   bitmap.close()
 
   if (blob.size > MAX_IMAGE_BYTES) {
-    throw new Error('Converted PNG exceeds the 16 MB limit.')
+    throw new Error(`Converted ${format.toUpperCase()} exceeds the 16 MB limit.`)
   }
   return { blob, width, height }
+}
+
+export async function fileToPngBlob(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+  return fileToFormatBlob(file, 'png')
 }

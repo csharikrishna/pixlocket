@@ -3,6 +3,7 @@ import type {
   ExtractResponse,
   GenerateResponse,
   InspectReport,
+  OutputFormat,
   PayloadAudit,
   PayloadMode,
   TemplateSpec,
@@ -75,6 +76,7 @@ export interface GenerateParams {
   bundleFiles?: UploadedBundleFile[]
   entryPath?: string
   polyglot: boolean
+  outputFormat: OutputFormat
 }
 
 export async function generatePolyglot(params: GenerateParams): Promise<GenerateResponse> {
@@ -92,6 +94,7 @@ export async function generatePolyglot(params: GenerateParams): Promise<Generate
       bundle_files: params.bundleFiles?.map((f) => ({ path: f.path, content_base64: f.content_base64 })),
       entry_path: params.entryPath || undefined,
       polyglot: params.polyglot,
+      output_format: params.outputFormat,
     }),
   })
   return parseJsonOrThrow(response, 'PixLocket build failed.')

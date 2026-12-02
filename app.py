@@ -34,6 +34,9 @@ from src.codebase_bundler import (
 )
 from src.png_bundle import (
     PNGError,
+    detect_non_png_format,
+    embed_html_into_jpeg,
+    embed_html_into_webp,
     embed_html_source,
     extract_any_container,
     extract_html_source,
@@ -130,6 +133,7 @@ class GenerateRequest(BaseModel):
     bundle_files: list[BundleFileItem] | None = None
     entry_path: str | None = None
     polyglot: bool = True
+    output_format: Literal["png", "jpeg", "webp"] = "png"
 
 
 class ExtractRequest(BaseModel):
@@ -241,7 +245,10 @@ def api_inspect(req: InspectRequest) -> dict[str, object]:
 
 @app.post("/api/generate")
 def api_generate(req: GenerateRequest) -> dict[str, object]:
-    png = _decode_png(req.image_base64)
+    if req.output_format == "png":
+        cover_bytes = _decode_png(req.image_base64)
+    else:
+        cover_bytes = _decode_b64(req.image_base64, max_bytes=MAX_IMAGE_BYTES, label="Cover image")
     stem = _safe_stem(req.filename)
 
     bundle_summary: dict[str, object]
@@ -303,8 +310,18 @@ def api_generate(req: GenerateRequest) -> dict[str, object]:
                 "warnings": bundled.warnings,
             }
 
-        bundled_png = embed_html_source(png, html_source, polyglot=req.polyglot)
-        info = inspect_png(bundled_png)
+        if req.output_format == "jpeg":
+            bundled_bytes = embed_html_into_jpeg(cover_bytes, html_source)
+            _, info = extract_any_container(bundled_bytes)
+            out_ext = "jpg"
+        elif req.output_format == "webp":
+            bundled_bytes = embed_html_into_webp(cover_bytes, html_source)
+            _, info = extract_any_container(bundled_bytes)
+            out_ext = "webp"
+        else:
+            bundled_bytes = embed_html_source(cover_bytes, html_source, polyglot=req.polyglot)
+            info = inspect_png(bundled_bytes)
+            out_ext = "png"
     except ValueError as exc:
         if isinstance(exc, (BundlerError, PNGError)):
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -312,12 +329,13 @@ def api_generate(req: GenerateRequest) -> dict[str, object]:
 
     return {
         "stem": stem,
-        "png_filename": f"{stem}.png",
+        "output_format": req.output_format,
+        "png_filename": f"{stem}.{out_ext}",
         "html_filename": f"{stem}.html",
-        "png_base64": base64.b64encode(bundled_png).decode("ascii"),
+        "png_base64": base64.b64encode(bundled_bytes).decode("ascii"),
         "html": html_source,
         "html_bytes": len(html_source.encode("utf-8")),
-        "polyglot": req.polyglot,
+        "polyglot": req.polyglot if req.output_format == "png" else False,
         "inspect": info,
         "bundle": bundle_summary,
         "audit": _audit_payload(html_source),
@@ -326,13 +344,16 @@ def api_generate(req: GenerateRequest) -> dict[str, object]:
 
 @app.post("/api/package-zip")
 def api_package_zip(req: PackageZipRequest) -> Response:
-    png = _decode_png(req.png_base64)
+    media_bytes = _decode_b64(req.png_base64, max_bytes=MAX_IMAGE_BYTES, label="Image bundle")
     stem = _safe_stem(req.filename)
     try:
-        html_source = extract_html_source(png)
-        info = inspect_png(png)
+        html_source, info = extract_any_container(media_bytes)
     except PNGError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    fmt = detect_non_png_format(media_bytes)
+    img_ext = "jpg" if fmt == "JPEG" else "webp" if fmt == "WebP" else "png"
+    img_name = f"{stem}.{img_ext}"
 
     created = datetime.now(timezone.utc).isoformat(timespec="seconds")
     manifest = {
@@ -370,7 +391,7 @@ def api_package_zip(req: PackageZipRequest) -> Response:
     )
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=8) as archive:
-        archive.writestr(f"{stem}.png", png)
+        archive.writestr(img_name, media_bytes)
         archive.writestr(f"{stem}_standalone.html", html_source.encode("utf-8"))
         archive.writestr("PixLocket_Viewer.html", generate_offline_viewer_html().encode("utf-8"))
         archive.writestr("manifest.json", json.dumps(manifest, indent=2))

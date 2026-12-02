@@ -32,7 +32,11 @@ export function DualPreviewLab({
   useEffect(() => {
     let cancelled = false
     if (generated) {
-      createSandboxUrl(generated.png_base64)
+      const promise =
+        generated.output_format === 'jpeg' || generated.output_format === 'webp' || !generated.polyglot
+          ? createSandboxUrlFromHtml(generated.html)
+          : createSandboxUrl(generated.png_base64)
+      promise
         .then((url) => {
           if (!cancelled) setSimulatedHtmlUrl(url)
         })
@@ -55,11 +59,18 @@ export function DualPreviewLab({
     }
   }, [generated, templatePreviewHtml])
 
+  const outputMime =
+    generated?.output_format === 'jpeg'
+      ? 'image/jpeg'
+      : generated?.output_format === 'webp'
+        ? 'image/webp'
+        : 'image/png'
+
   const generatedImageUrl = useMemo(() => {
     if (!generated) return null
     const bytes = base64ToUint8Array(generated.png_base64)
-    return URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
-  }, [generated])
+    return URL.createObjectURL(new Blob([bytes], { type: outputMime }))
+  }, [generated, outputMime])
 
   useEffect(() => {
     return () => {
@@ -74,7 +85,7 @@ export function DualPreviewLab({
   const handleDownloadPng = () => {
     if (!generated) return
     const bytes = base64ToUint8Array(generated.png_base64)
-    downloadBlob(new Blob([bytes], { type: 'image/png' }), generated.png_filename)
+    downloadBlob(new Blob([bytes], { type: outputMime }), generated.png_filename)
   }
 
   const handleDownloadHtml = () => {
@@ -124,7 +135,7 @@ export function DualPreviewLab({
           }`}
         >
           <Eye className="h-3.5 w-3.5" />
-          <span>As .PNG</span>
+          <span>{generated?.output_format ? `As .${generated.output_format === 'jpeg' ? 'JPG' : generated.output_format.toUpperCase()}` : 'As Photo'}</span>
         </button>
         <button
           type="button"

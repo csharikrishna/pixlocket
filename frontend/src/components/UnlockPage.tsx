@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import {
   AlertTriangle,
+  Archive,
   Binary,
   CheckCircle2,
   Download,
@@ -14,7 +15,7 @@ import {
 } from 'lucide-react'
 import { createSandboxUrlFromHtml, extractPolyglot } from '../api'
 import type { ExtractResponse } from '../types'
-import { arrayBufferToBase64, downloadBlob, fileStem, MAX_IMAGE_BYTES, prettyBytes } from '../utils/binary'
+import { arrayBufferToBase64, base64ToUint8Array, downloadBlob, fileStem, MAX_IMAGE_BYTES, prettyBytes } from '../utils/binary'
 
 type ScanPhase = 'idle' | 'reading' | 'extracting' | 'sandboxing'
 
@@ -316,6 +317,24 @@ export function UnlockPage() {
     downloadBlob(blob, `${fileStem(selectedFile.name)}_unlocked.html`)
   }
 
+  const vaultZipB64 = (() => {
+    if (!result) return null
+    const m = result.html.match(/<script id="vault-data" type="application\/json">([\s\S]*?)<\/script>/)
+    if (!m) return null
+    try {
+      const parsed = JSON.parse(m[1]) as { zip_b64?: string }
+      return typeof parsed.zip_b64 === 'string' ? parsed.zip_b64 : null
+    } catch {
+      return null
+    }
+  })()
+
+  const handleDownloadVaultZip = () => {
+    if (!vaultZipB64 || !selectedFile) return
+    const bytes = base64ToUint8Array(vaultZipB64)
+    downloadBlob(new Blob([bytes], { type: 'application/zip' }), `${fileStem(selectedFile.name)}_files.zip`)
+  }
+
   return (
     <>
       {/* Full-Bleed Warm Dusk Unlocker Band */}
@@ -446,10 +465,10 @@ export function UnlockPage() {
                     <div className="relative z-10 w-full max-w-md space-y-3">
                       <p className="font-mono text-[11px] font-semibold tracking-[0.16em] text-[#ffb24d]">
                         {scanPhase === 'reading'
-                          ? '01 // READING BINARY BUFFER'
+                          ? 'Reading file buffer…'
                           : scanPhase === 'extracting'
-                            ? '02 // VERIFYING PNG iTXt + CRC32'
-                            : '03 // SEALING SANDBOX THEATER'}
+                            ? 'Scanning metadata & archive…'
+                            : 'Opening isolated preview…'}
                       </p>
                       <h2 className="font-display truncate text-xl font-bold tracking-tight text-white">
                         {selectedFile?.name || 'Scanning PixLocket photo…'}
@@ -610,6 +629,16 @@ export function UnlockPage() {
                       <FileDown className="h-3.5 w-3.5" />
                       <span>Save .html</span>
                     </button>
+                    {vaultZipB64 && (
+                      <button
+                        type="button"
+                        onClick={handleDownloadVaultZip}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#f59e0b]/45 bg-[#ea580c]/20 px-3.5 text-xs font-semibold text-[#ffb24d] hover:bg-[#ea580c]/30 hover:text-white"
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                        <span>Download Hidden .zip</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setFullscreen(true)}

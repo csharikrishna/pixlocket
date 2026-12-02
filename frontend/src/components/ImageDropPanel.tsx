@@ -6,6 +6,7 @@ interface ImageDropPanelProps {
   selectedFile: File | null
   dimensions: { width: number; height: number } | null
   outputStem: string
+  outputExtension?: string
   onOutputStemChange: (stem: string) => void
   onSelectFile: (file: File) => void
   onUseSample: () => Promise<void>
@@ -18,6 +19,7 @@ export function ImageDropPanel({
   selectedFile,
   dimensions,
   outputStem,
+  outputExtension = 'png',
   onOutputStemChange,
   onSelectFile,
   onUseSample,
@@ -67,7 +69,7 @@ export function ImageDropPanel({
           </span>
           <h3 className="text-sm font-semibold text-[#171214]">Cover image</h3>
         </div>
-        <span className="font-mono text-[11px] text-[#6c5d58]">PNG · JPG · WebP</span>
+        <span className="font-mono text-[11px] text-[#6c5d58]">PNG · JPG · WebP · GIF · AVIF</span>
       </div>
 
       <div
@@ -106,7 +108,7 @@ export function ImageDropPanel({
         <input
           ref={inputRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept="image/*"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0]
@@ -157,7 +159,7 @@ export function ImageDropPanel({
               placeholder="keepsake"
               className="w-28 bg-transparent font-mono text-xs text-[#171214] outline-none"
             />
-            <span className="font-mono text-xs text-[#6c5d58]">.png</span>
+            <span className="font-mono text-xs text-[#6c5d58]">.{outputExtension}</span>
           </div>
         </div>
       </div>

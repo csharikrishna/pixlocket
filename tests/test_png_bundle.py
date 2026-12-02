@@ -11,6 +11,8 @@ from src.codebase_bundler import BundlerError, bundle_codebase, read_zip_to_file
 from src.game_template import generate_game_html
 from src.png_bundle import (
     PNGError,
+    embed_html_into_jpeg,
+    embed_html_into_webp,
     embed_html_source,
     extract_any_container,
     extract_html_source,
@@ -112,6 +114,19 @@ class PNGBundleTests(unittest.TestCase):
         self.assertEqual(html_from_webp, payload_html)
         self.assertEqual(info_from_webp["color_label"], "WebP Container")
 
+        # 4) Multi-segment JPEG PLKTZ embed/extract (> 60 KB compressed payload)
+        large_html = "<!doctype html><title>Large</title><p>" + ("ABCD1234!@#$" * 12000) + "</p>"
+        base_jpeg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xda\x00\x08\x01\x01\x00\x00?\x00\xff\xd9"
+        locked_jpg = embed_html_into_jpeg(base_jpeg, large_html)
+        extracted_jpg_html, _ = extract_any_container(locked_jpg)
+        self.assertEqual(extracted_jpg_html, large_html)
+
+        # 5) WebP PLKTZ embed/extract
+        base_webp = b"RIFF\x0c\x00\x00\x00WEBPVP8 \x00\x00\x00\x00"
+        locked_webp = embed_html_into_webp(base_webp, large_html)
+        extracted_webp_html, _ = extract_any_container(locked_webp)
+        self.assertEqual(extracted_webp_html, large_html)
+
 
 class CodebaseBundlerTests(unittest.TestCase):
     def test_bundles_multifile_zip_with_common_root(self):
@@ -141,6 +156,21 @@ class CodebaseBundlerTests(unittest.TestCase):
             zf.writestr("../../evil.html", "<h1>bad</h1>")
         with self.assertRaises(BundlerError):
             read_zip_to_files(buf.getvalue())
+
+    def test_bundles_arbitrary_non_html_zip_into_vault(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("secret/note.txt", "Meet at 6pm </script> safe")
+            zf.writestr("secret/data.json", '{"key":"value"}')
+            zf.writestr("secret/pic.png", SAMPLE_PNG.read_bytes())
+
+        files = read_zip_to_files(buf.getvalue())
+        result = bundle_codebase(files)
+        self.assertEqual(result.entry_path, "__pixlocket_vault.html")
+        self.assertEqual(result.total_files, 3)
+        self.assertIn('id="vault-data"', result.html)
+        self.assertNotIn("</script> safe", result.html)
+        self.assertNotIn("https://", result.html)
 
 
 class TemplateSecurityTests(unittest.TestCase):

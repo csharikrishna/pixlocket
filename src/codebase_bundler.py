@@ -294,9 +294,159 @@ def _build_virtual_fetch_shim(files: dict[str, bytes], entry_path: str) -> str |
     )
 
 
+def _build_file_vault_html(files: dict[str, bytes]) -> BundleResult:
+    """Wrap an arbitrary archive or set of non-HTML files into an offline interactive Vault."""
+    vault_zip_buf = io.BytesIO()
+    with zipfile.ZipFile(vault_zip_buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for path, data in sorted(files.items()):
+            zf.writestr(path, data)
+    vault_zip_b64 = base64.b64encode(vault_zip_buf.getvalue()).decode("ascii")
+
+    entries = []
+    for path, data in sorted(files.items()):
+        mime = _guess_mime(path)
+        entries.append(
+            {
+                "path": path,
+                "size": len(data),
+                "mime": mime,
+                "b64": base64.b64encode(data).decode("ascii"),
+            }
+        )
+
+    payload_obj = {
+        "total_files": len(entries),
+        "total_bytes": sum(len(d) for d in files.values()),
+        "zip_b64": vault_zip_b64,
+        "files": entries,
+    }
+    safe_json = json.dumps(payload_obj, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    if len(safe_json.encode("utf-8")) > MAX_BUNDLED_HTML_BYTES - 8192:
+        raise BundlerError("Archive exceeds the 8 MB embedded vault limit.")
+
+    html_doc = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PixLocket Archive Vault ({len(entries)} files)</title>
+  <style>
+    *{{box-sizing:border-box}}
+    body{{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 10%,#2e160d,#0d0a0c 60%);color:#f6efe6;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px 16px}}
+    .wrap{{max-width:860px;margin:0 auto;background:rgba(20,14,17,.88);border:1px solid rgba(255,178,77,.25);border-radius:18px;padding:24px;box-shadow:0 24px 64px rgba(0,0,0,.6)}}
+    .top{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:16px}}
+    .kicker{{font:600 11px ui-monospace,monospace;letter-spacing:.14em;color:#ffb24d;text-transform:uppercase}}
+    h1{{margin:6px 0 4px;font-size:clamp(22px,4vw,30px);letter-spacing:-.02em}}
+    .meta{{color:#cbb6a6;font-size:13px}}
+    .btn{{border:0;border-radius:999px;background:linear-gradient(135deg,#ea580c,#f59e0b);color:#fff;padding:10px 18px;font:600 13px system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(234,88,12,.35)}}
+    .btn:hover{{filter:brightness(1.08)}}
+    .list{{margin-top:18px;display:grid;gap:10px}}
+    .row{{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:12px 14px}}
+    .fname{{font:600 13px ui-monospace,monospace;color:#fff6ea;word-break:break-all}}
+    .fsub{{font:11px ui-monospace,monospace;color:#b8a596;margin-top:3px}}
+    .actions{{display:flex;gap:8px}}
+    .ghost{{border:1px solid rgba(255,178,77,.35);background:rgba(255,255,255,.04);color:#ffd79a;border-radius:999px;padding:7px 14px;font:600 12px system-ui,sans-serif;cursor:pointer}}
+    .ghost:hover{{border-color:#ffb24d;color:#fff}}
+    .preview{{margin-top:18px;background:#090708;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:14px;display:none}}
+    .preview img,.preview video,.preview audio{{max-width:100%;max-height:380px;border-radius:8px;display:block}}
+    .preview pre{{margin:0;max-height:320px;overflow:auto;font:12px/1.5 ui-monospace,monospace;color:#f6efe6;white-space:pre-wrap;word-break:break-word}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="top">
+      <div>
+        <div class="kicker">PixLocket Encrypted Media Vault</div>
+        <h1>Hidden Archive Unlocked</h1>
+        <div class="meta" id="summary"></div>
+      </div>
+      <button type="button" class="btn" id="dlAllBtn">Download Full Archive (.zip)</button>
+    </div>
+    <div class="preview" id="previewBox"></div>
+    <div class="list" id="fileList"></div>
+  </main>
+  <script id="vault-data" type="application/json">{safe_json}</script>
+  <script>
+  (function(){{
+    var data = JSON.parse(document.getElementById('vault-data').textContent);
+    function b64ToBlob(b64, mime){{
+      var bin = atob(b64), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], {{type: mime || 'application/octet-stream'}});
+    }}
+    function fmtBytes(n){{
+      if (n < 1024) return n + ' B';
+      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+      return (n / 1048576).toFixed(2) + ' MB';
+    }}
+    function saveBlob(blob, filename){{
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = filename.split('/').pop() || 'file';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){{ URL.revokeObjectURL(url); }}, 1500);
+    }}
+    document.getElementById('summary').textContent = data.total_files + ' file(s) · ' + fmtBytes(data.total_bytes) + ' unpacked';
+    document.getElementById('dlAllBtn').onclick = function(){{
+      saveBlob(b64ToBlob(data.zip_b64, 'application/zip'), 'pixlocket_hidden_vault.zip');
+    }};
+    var list = document.getElementById('fileList');
+    var pbox = document.getElementById('previewBox');
+    data.files.forEach(function(item){{
+      var row = document.createElement('div');
+      row.className = 'row';
+      var left = document.createElement('div');
+      var nm = document.createElement('div'); nm.className = 'fname'; nm.textContent = item.path;
+      var sb = document.createElement('div'); sb.className = 'fsub'; sb.textContent = item.mime + ' · ' + fmtBytes(item.size);
+      left.appendChild(nm); left.appendChild(sb);
+      var acts = document.createElement('div'); acts.className = 'actions';
+      if (item.mime.indexOf('image/') === 0 || item.mime.indexOf('text/') === 0 || item.mime.indexOf('audio/') === 0 || item.mime.indexOf('video/') === 0 || item.mime === 'application/json') {{
+        var pbtn = document.createElement('button');
+        pbtn.type = 'button'; pbtn.className = 'ghost'; pbtn.textContent = 'Preview';
+        pbtn.onclick = function(){{
+          pbox.innerHTML = ''; pbox.style.display = 'block';
+          var blob = b64ToBlob(item.b64, item.mime);
+          if (item.mime.indexOf('image/') === 0) {{
+            var img = document.createElement('img'); img.src = URL.createObjectURL(blob); pbox.appendChild(img);
+          }} else if (item.mime.indexOf('audio/') === 0) {{
+            var au = document.createElement('audio'); au.controls = true; au.src = URL.createObjectURL(blob); pbox.appendChild(au);
+          }} else if (item.mime.indexOf('video/') === 0) {{
+            var vd = document.createElement('video'); vd.controls = true; vd.src = URL.createObjectURL(blob); pbox.appendChild(vd);
+          }} else {{
+            var pre = document.createElement('pre');
+            blob.text().then(function(txt){{ pre.textContent = txt.slice(0, 120000); }});
+            pbox.appendChild(pre);
+          }}
+        }};
+        acts.appendChild(pbtn);
+      }}
+      var dbtn = document.createElement('button');
+      dbtn.type = 'button'; dbtn.className = 'ghost'; dbtn.textContent = 'Download';
+      dbtn.onclick = function(){{ saveBlob(b64ToBlob(item.b64, item.mime), item.path); }};
+      acts.appendChild(dbtn);
+      row.appendChild(left); row.appendChild(acts);
+      list.appendChild(row);
+    }});
+  }})();
+  </script>
+</body>
+</html>"""
+
+    return BundleResult(
+        html=html_doc,
+        entry_path="__pixlocket_vault.html",
+        inlined_files=sorted(files.keys()),
+        asset_count=len(files),
+        total_files=len(files),
+        warnings=[],
+    )
+
+
 def bundle_codebase(files: dict[str, bytes], *, entry_path: str | None = None) -> BundleResult:
-    """Bundle an HTML entry and its local stylesheets, scripts, and assets into one HTML file."""
+    """Bundle an HTML codebase—or any arbitrary ZIP/file set into an interactive File Vault."""
     norm_files = normalize_uploaded_files(files)
+    if not entry_path and not any(p.lower().endswith((".html", ".htm")) for p in norm_files):
+        return _build_file_vault_html(norm_files)
     entry = find_entry_html(norm_files, preferred=entry_path)
     entry_dir = posixpath.dirname(entry)
     try:

@@ -445,11 +445,110 @@ def _synthetic_inspect(label: str, raw_len: int, html: str, width: int = 0, heig
     }
 
 
+def _safe_zlib_decompress(compressed: bytes, max_out: int = 12 * 1024 * 1024) -> bytes:
+    """Decompress zlib data with a strict memory cap to prevent bombs."""
+    decomp = zlib.decompressobj()
+    out = decomp.decompress(compressed, max_out + 1)
+    if len(out) > max_out or decomp.unconsumed_tail:
+        raise PNGError("Embedded payload exceeds the 12 MB decompressed limit.")
+    return out
+
+
+def embed_html_into_jpeg(jpeg_bytes: bytes, html_source: str) -> bytes:
+    """Embed zlib-compressed UTF-8 HTML into standard JPEG APP15 (PLKTZ) segments cleanly."""
+    if not jpeg_bytes.startswith(b"\xff\xd8\xff"):
+        raise PNGError("Invalid JPEG cover image header.")
+    compressed = zlib.compress(html_source.encode("utf-8"), level=9)
+    max_chunk = 58_000
+    parts = [compressed[i : i + max_chunk] for i in range(0, len(compressed), max_chunk)] or [b""]
+    total = len(parts)
+    if total > 250:
+        raise PNGError("Payload is too large to fit inside JPEG APP15 segments.")
+
+    injected = bytearray()
+    for idx, part in enumerate(parts):
+        seg_body = b"PLKTZ" + struct.pack(">HH", idx, total) + part
+        injected.extend(b"\xff\xef" + struct.pack(">H", len(seg_body) + 2) + seg_body)
+
+    # Strip any older PLKTZ APP15 segments and insert right after SOI (FF D8)
+    out = bytearray(b"\xff\xd8")
+    out.extend(injected)
+    pos = 2
+    n = len(jpeg_bytes)
+    while pos < n:
+        if jpeg_bytes[pos] != 0xFF or pos + 1 >= n:
+            out.extend(jpeg_bytes[pos:])
+            break
+        marker_pos = pos
+        p = pos + 1
+        while p < n and jpeg_bytes[p] == 0xFF:
+            p += 1
+        if p >= n:
+            out.extend(jpeg_bytes[marker_pos:])
+            break
+        marker = jpeg_bytes[p]
+        if marker == 0xD9:
+            out.extend(jpeg_bytes[marker_pos:])
+            break
+        if marker in (0xD8, 0x00) or (0xD0 <= marker <= 0xD7):
+            out.extend(jpeg_bytes[marker_pos : p + 1])
+            pos = p + 1
+            continue
+        if marker == 0xDA:  # Start of Scan — copy remainder verbatim
+            out.extend(jpeg_bytes[marker_pos:])
+            break
+        if p + 3 > n:
+            out.extend(jpeg_bytes[marker_pos:])
+            break
+        seg_len = struct.unpack_from(">H", jpeg_bytes, p + 1)[0]
+        seg_end = p + 1 + seg_len
+        if seg_len < 2 or seg_end > n:
+            out.extend(jpeg_bytes[marker_pos:])
+            break
+        seg_body = jpeg_bytes[p + 3 : seg_end]
+        if marker == 0xEF and seg_body.startswith(b"PLKTZ"):
+            pos = seg_end
+            continue
+        out.extend(jpeg_bytes[marker_pos:seg_end])
+        pos = seg_end
+    return bytes(out)
+
+
+def embed_html_into_webp(webp_bytes: bytes, html_source: str) -> bytes:
+    """Embed zlib-compressed UTF-8 HTML inside a WebP RIFF PLKT chunk."""
+    if len(webp_bytes) < 12 or webp_bytes[:4] != b"RIFF" or webp_bytes[8:12] != b"WEBP":
+        raise PNGError("Invalid WebP cover image header.")
+    payload = b"PLKTZ" + zlib.compress(html_source.encode("utf-8"), level=9)
+    # Strip any existing PLKT chunk while walking existing RIFF subchunks
+    body = bytearray(b"WEBP")
+    pos = 12
+    n = len(webp_bytes)
+    while pos + 8 <= n:
+        fourcc = webp_bytes[pos : pos + 4]
+        clen = struct.unpack_from("<I", webp_bytes, pos + 4)[0]
+        cend = pos + 8 + clen + (clen & 1)
+        if cend > n:
+            body.extend(webp_bytes[pos:])
+            break
+        if fourcc != b"PLKT":
+            body.extend(webp_bytes[pos:cend])
+        pos = cend
+    body.extend(b"PLKT")
+    body.extend(struct.pack("<I", len(payload)))
+    body.extend(payload)
+    if len(payload) & 1:
+        body.append(0)
+    return b"RIFF" + struct.pack("<I", len(body)) + bytes(body)
+
+
 def _extract_from_jpeg(data: bytes) -> tuple[str, dict[str, object]] | None:
-    """Scan JPEG COM / APPn / XMP segments and trailing bytes for preserved PixLocket payloads."""
+    """Scan JPEG COM / APPn / PLKTZ segments and trailing bytes for preserved PixLocket payloads."""
     pos = 2
     n = len(data)
     candidates: list[bytes] = []
+    plktz_parts: dict[int, bytes] = {}
+    plktz_total = 0
+
     while pos + 2 <= n:
         if data[pos] != 0xFF:
             break
@@ -471,7 +570,11 @@ def _extract_from_jpeg(data: bytes) -> tuple[str, dict[str, object]] | None:
         if seg_len < 2 or pos + seg_len > n:
             break
         seg_data = data[pos + 2 : pos + seg_len]
-        if marker == 0xFE or (0xE0 <= marker <= 0xEF):
+        if marker == 0xEF and seg_data.startswith(b"PLKTZ") and len(seg_data) >= 9:
+            idx, total = struct.unpack_from(">HH", seg_data, 5)
+            plktz_parts[idx] = seg_data[9:]
+            plktz_total = max(plktz_total, total)
+        elif marker == 0xFE or (0xE0 <= marker <= 0xEF):
             candidates.append(seg_data)
         if marker == 0xDA:
             eoi = data.find(b"\xff\xd9", pos + seg_len)
@@ -479,6 +582,15 @@ def _extract_from_jpeg(data: bytes) -> tuple[str, dict[str, object]] | None:
                 candidates.append(data[eoi + 2 :])
             break
         pos += seg_len
+
+    if plktz_parts and plktz_total > 0 and len(plktz_parts) == plktz_total:
+        try:
+            compressed = b"".join(plktz_parts[i] for i in range(plktz_total))
+            html = _safe_zlib_decompress(compressed).decode("utf-8")
+            w, h = _jpeg_dimensions(data)
+            return html, _synthetic_inspect("JPEG Container", len(data), html, w, h)
+        except (KeyError, zlib.error, UnicodeDecodeError, PNGError):
+            pass
 
     for blob in candidates:
         png_idx = blob.find(PNG_SIGNATURE)
@@ -505,6 +617,12 @@ def _extract_from_webp(data: bytes) -> tuple[str, dict[str, object]] | None:
         data_start = pos + 8
         data_end = min(n, data_start + chunk_len)
         payload = data[data_start:data_end]
+        if fourcc == b"PLKT" and payload.startswith(b"PLKTZ"):
+            try:
+                html = _safe_zlib_decompress(payload[5:]).decode("utf-8")
+                return html, _synthetic_inspect("WebP Container", n, html)
+            except (zlib.error, UnicodeDecodeError, PNGError):
+                pass
         if fourcc not in (b"VP8 ", b"VP8L", b"VP8X"):
             decoded = _decode_embedded_marker_bytes(payload)
             if decoded is not None:

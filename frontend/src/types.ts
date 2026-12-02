@@ -2,6 +2,8 @@ export type NavPage = 'studio' | 'templates' | 'learn' | 'extract'
 
 export type PayloadMode = 'template' | 'html' | 'bundle'
 
+export type OutputFormat = 'png' | 'jpeg' | 'webp'
+
 export type PreviewTab = 'image' | 'simulate' | 'chunks'
 
 export interface TemplateField {
@@ -67,6 +69,7 @@ export interface PayloadAudit {
 
 export interface GenerateResponse {
   stem: string
+  output_format?: OutputFormat
   png_filename: string
   html_filename: string
   png_base64: string

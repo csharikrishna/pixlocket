@@ -24,12 +24,13 @@ import type {
   GenerateResponse,
   InspectReport,
   NavPage,
+  OutputFormat,
   PayloadMode,
   PreviewTab,
   TemplateSpec,
   UploadedBundleFile,
 } from './types'
-import { arrayBufferToBase64, fileStem, fileToPngBlob } from './utils/binary'
+import { arrayBufferToBase64, fileStem, fileToFormatBlob } from './utils/binary'
 
 const ROUTE_META: Record<NavPage, { title: string; description: string; path: string }> = {
   studio: {
@@ -94,6 +95,7 @@ export default function App() {
   const [bundleFiles, setBundleFiles] = useState<UploadedBundleFile[]>([])
   const [entryPath, setEntryPath] = useState('')
   const [polyglot, setPolyglot] = useState(true)
+  const [outputFormat, setOutputFormat] = useState<OutputFormat>('png')
 
   const [previewTab, setPreviewTab] = useState<PreviewTab>('image')
   const [building, setBuilding] = useState(false)
@@ -258,10 +260,11 @@ export default function App() {
   const handleBuild = async () => {
     if (!selectedFile) return
     setBuilding(true)
-    setStatusText('Converting image to PNG, bundling payload, and computing CRC32 chunks…')
+    const fmtLabel = outputFormat === 'jpeg' ? 'JPEG' : outputFormat === 'webp' ? 'WebP' : 'PNG'
+    setStatusText(`Converting image to ${fmtLabel}, bundling payload, and writing chunks…`)
     setStatusKind('neutral')
     try {
-      const { blob } = await fileToPngBlob(selectedFile)
+      const { blob } = await fileToFormatBlob(selectedFile, outputFormat)
       const imageBase64 = arrayBufferToBase64(await blob.arrayBuffer())
       const result = await generatePolyglot({
         imageBase64,
@@ -274,11 +277,12 @@ export default function App() {
         bundleFiles: mode === 'bundle' && !bundleZipBase64 ? bundleFiles : undefined,
         entryPath: mode === 'bundle' ? entryPath : undefined,
         polyglot,
+        outputFormat,
       })
       setGenerated(result)
       setTemplatePreviewHtml(result.html)
       setStatusText(
-        `Built ${result.png_filename} (${result.inspect.chunk_count} chunks). Click "As .HTML" to test the hidden page.`
+        `Built ${result.png_filename} (${result.inspect.chunk_count} chunks). Click "As HTML" / "As .HTML" to test the hidden payload.`
       )
       setStatusKind('success')
     } catch (err) {
@@ -421,6 +425,7 @@ export default function App() {
                     selectedFile={selectedFile}
                     dimensions={dimensions}
                     outputStem={outputStem}
+                    outputExtension={outputFormat === 'jpeg' ? 'jpg' : outputFormat}
                     onOutputStemChange={setOutputStem}
                     onSelectFile={(file) => void handleSelectImage(file)}
                     onUseSample={handleUseSample}
@@ -470,6 +475,8 @@ export default function App() {
                     }}
                     polyglot={polyglot}
                     onPolyglotChange={setPolyglot}
+                    outputFormat={outputFormat}
+                    onOutputFormatChange={setOutputFormat}
                     canBuild={canBuild}
                     building={building}
                     onBuild={() => void handleBuild()}
