@@ -4,6 +4,9 @@
 
 # PixLocket — Dual-Nature PNG Studio
 
+> **Live Studio:** <https://pixlocket.vercel.app>  
+> **Lock Path:** <https://pixlocket.vercel.app/lock> · **Unlock Path:** <https://pixlocket.vercel.app/unlock> · **Offline Viewer:** <https://pixlocket.vercel.app/api/offline-viewer>
+
 A local-first studio built around **two clean paths** — **Locking** interactive HTML5 web experiences inside ordinary `.png` photographs, and **Unlocking** any PixLocket photo effortlessly across desktop or mobile.
 
 The output stays a valid, crisp PNG image in every photo gallery — and unfolds into a living interactive page when unlocked.
@@ -81,6 +84,14 @@ npm run build
 
 ```bash
 python -m unittest discover -s tests -v
+```
+
+## Deploy to Vercel
+
+PixLocket ships ready for Vercel via [`vercel.json`](vercel.json) and [`api/index.py`](api/index.py) (Vite static bundle + FastAPI Python serverless runtime):
+
+```bash
+vercel deploy --prod
 ```
 
 ## Further Documentation & AI Context
