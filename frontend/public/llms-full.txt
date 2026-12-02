@@ -1,0 +1,47 @@
+# PixLocket — Complete Technical Reference for AI Systems
+
+## Summary
+PixLocket is a local-first full-stack web studio and Python toolkit that embeds complete, zero-dependency HTML5 pages or bundled multi-file web codebases into valid PNG image files using an ancillary `iTXt` chunk (`PixLocket HTML`) positioned immediately after `IHDR`. When viewed as `.png`, image viewers decode `IDAT` pixels normally; when unlocked on `/unlock`, opened via `PixLocket_Viewer.html`, or renamed via terminal (`ren` / `mv`) to `.html`, browsers execute the embedded bootloader and trap trailing binary PNG chunks inside `<div hidden style="display:none"><plaintext>`.
+
+## Two Core Workflows
+
+### 1. Locking (`/` or `/lock`)
+- **Cover Image Normalization**: Client Canvas converts PNG, JPG, or WebP images cleanly to PNG (max 16 MB, max 24 megapixels).
+- **10 Built-in Escaped Templates (`src/templates.py`)**:
+  1. `love-letter` — Eternal Bloom (interactive envelope, rose petals, fireworks)
+  2. `vinyl-mixtape` — Midnight Vinyl (rotating vinyl record player + Web Audio synth)
+  3. `midnight-fireworks` — Sky Lanterns (floating glowing lanterns + tap fireworks + day counter)
+  4. `polaroid-wall` — Polaroid Table (3D flip-over photo cards with secret back notes)
+  5. `treasure-quiz` — Heartlock Quiz (3 custom questions unlocking final message)
+  6. `celebration` — Golden Confetti (confetti physics + milestone banner)
+  7. `breakout` — Starfall Breakout (offline Canvas arcade Breakout game)
+  8. `cipher-vault` — Cipher Vault (Matrix glyph rain + encrypted dossier)
+  9. `keepsake-reel` — Starlit Keepsake (3D-tilt card deck over starfield)
+  10. `studio-card` — Obsidian Card (pointer-reactive particle mesh bio card)
+- **Custom HTML & Multi-File Codebase Bundler (`src/codebase_bundler.py`)**:
+  - Single `.html` upload (up to 8 MB) OR `.zip` archive / project directory upload.
+  - Strictly in-memory (`io.BytesIO`), rejecting `..` Zip-Slip traversal, absolute paths, drive prefixes, and Unix symlinks.
+  - Enforces max 250 files, max 12 MB unpacked size; inlines local stylesheets (`url(...)`), scripts, ES module import maps, images, fonts, and JSON.
+
+### 2. Unlocking (`/unlock`, `/extract`, CLI, or `PixLocket_Viewer.html`)
+- Accepts `.png`, `.html.png`, or any renamed PixLocket PNG by inspecting raw PNG signature + CRC32 chunks rather than trusting the filename extension.
+- Standalone offline HTML unlocker (`PixLocket_Viewer.html` via `GET /api/offline-viewer` and inside every bundle ZIP) extracts and launches embedded HTML offline in any browser.
+- Terminal rename commands:
+  - Windows CMD/PowerShell: `ren filename.png filename.html` (or `ren *.html.png *.html`)
+  - macOS/Linux: `mv filename.png filename.html`
+
+## HTTP API (`app.py`, port `8765`)
+- `GET /api/health` -> Service status & version (`2.1.0`)
+- `GET /api/templates` -> All 10 template specs and customizable field schemas
+- `POST /api/templates/preview` -> Render sanitized template HTML
+- `POST /api/inspect` -> Parse PNG structure, dimensions, and per-chunk CRC32 checks
+- `POST /api/generate` -> Validate PNG + compile payload + pack `iTXt` polyglot chunk
+- `POST /api/package-zip` -> Create downloadable ZIP containing `.png`, `_standalone.html`, `PixLocket_Viewer.html`, `manifest.json`, `README.txt`
+- `GET /api/offline-viewer` -> Download `PixLocket_Viewer.html`
+- `POST /api/extract` -> Extract clean HTML & chunk report from any PixLocket PNG
+- `POST /api/sandbox` & `GET /sandbox/{token}` -> Ephemeral (`TTL 600s`, `no-store`, `X-Robots-Tag: noindex, nofollow`) HTML isolation endpoint framed with `sandbox="allow-scripts allow-modals"`
+
+## Security Architecture
+- Main app CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`
+- Sandbox route CSP: `sandbox allow-scripts allow-modals; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data:; connect-src data: blob:; form-action 'none'; frame-ancestors 'self'`
+- CLI Usage: `python -m src.cli {validate,inspect,embed,bundle,extract,template,game}`

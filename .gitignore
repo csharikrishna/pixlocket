@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.vercel/
+.vercel_python_packages/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.zip
+*.log
+frontend/node_modules/
+frontend/tsconfig.tsbuildinfo

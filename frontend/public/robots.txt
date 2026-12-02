@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /lock
+Allow: /templates
+Allow: /learn
+Allow: /unlock
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /sitemap.xml
+Disallow: /api/
+Disallow: /sandbox/
+
+Sitemap: /sitemap.xml

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0d0a0c" />
+    <meta name="robots" content="index, follow" />
+
+    <title>PixLocket — Lock Interactive Web Apps Inside Valid PNG Photos</title>
+    <meta
+      name="description"
+      content="PixLocket hides interactive HTML5 letters, games, music players, or full multi-file web codebases inside valid PNG metadata chunks. Renders as a normal photo and unlocks with one click or terminal rename."
+    />
+    <meta
+      name="keywords"
+      content="PixLocket, PNG HTML polyglot, hide HTML in PNG, PNG iTXt metadata, dual nature PNG, unlock PNG HTML, offline HTML viewer"
+    />
+
+    <!-- Canonical & AI Discovery -->
+    <link rel="canonical" href="/" />
+    <link rel="alternate" type="text/plain" title="LLMs Context" href="/llms.txt" />
+    <link rel="alternate" type="text/plain" title="Full Technical Spec for LLMs" href="/llms-full.txt" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+
+    <!-- Favicons & PWA App Icons -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="1024x1024" href="/pixlocket-logo.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Open Graph / Social Sharing Banner -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PixLocket" />
+    <meta property="og:title" content="PixLocket — One Photo. A Living App Inside." />
+    <meta
+      property="og:description"
+      content="Embed 10 animated interactive templates, custom HTML, or entire web codebases inside valid PNG images. Zero pixel loss—unlock anywhere via /unlock, PixLocket_Viewer.html, or ren."
+    />
+    <meta property="og:image" content="/og-banner.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PixLocket dual-nature PNG studio banner showing fluted sunset glass and golden keyhole emblem" />
+
+    <!-- Twitter / X Large Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PixLocket — Lock Interactive Web Apps Inside Valid PNGs" />
+    <meta
+      name="twitter:description"
+      content="Hide an animated love letter, vinyl mixtape, playable game, or web app inside a standard PNG photo. Unlock on /unlock or offline."
+    />
+    <meta name="twitter:image" content="/og-banner.png" />
+    <meta name="twitter:image:alt" content="PixLocket 1200x630 optical dusk social banner" />
+
+    <!-- Structured Data (SEO + AEO + GEO Knowledge Graph) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "PixLocket",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "Windows, macOS, Linux, Web",
+            "description": "Local-first dual-nature PNG and interactive HTML5 studio for locking web pages inside standards-compliant PNG images via uncompressed iTXt metadata and unlocking them cleanly.",
+            "image": "/og-banner.png",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Locking path: embed 10 free customizable animated HTML5 templates, custom HTML, or inlined multi-file web codebases into valid PNG iTXt chunks",
+              "Unlocking path: zero-rename web unlocker (/unlock), standalone offline PixLocket_Viewer.html, and terminal ren/mv rename workflow",
+              "CRC32 chunk validation and binary dissection walkthrough",
+              "Opaque-origin /sandbox/{token} preview isolation with strict Content-Security-Policy"
+            ]
+          },
+          {
+            "@type": "HowTo",
+            "name": "How to Lock and Unlock an Interactive Web App Inside a PNG with PixLocket",
+            "step": [
+              {
+                "@type": "HowToStep",
+                "name": "Lock a payload into your photo",
+                "url": "/lock",
+                "text": "Open Lock Studio, drop a cover photo, pick a template or upload HTML/ZIP codebase, and download your dual-nature PNG."
+              },
+              {
+                "@type": "HowToStep",
+                "name": "Unlock via web, offline viewer, or terminal ren",
+                "url": "/unlock",
+                "text": "Drop the PNG onto /unlock or PixLocket_Viewer.html to open without renaming, or run 'ren filename.png filename.html' in Command Prompt and open in any browser."
+              }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "How does one PNG file work as both an image and an HTML web app?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "PixLocket inserts an uncompressed iTXt chunk ('PixLocket HTML') right after IHDR before IDAT. Image viewers skip ancillary text metadata and render pixels normally, while browsers execute the iTXt bootloader and trap binary pixel bytes inside a hidden <plaintext> container."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I open a PixLocket PNG if Windows Explorer won't rename the extension?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Drop any PixLocket .png or .html.png onto the /unlock page or PixLocket_Viewer.html with zero renaming, or open Command Prompt in the folder (Alt+D, type cmd, Enter) and run 'ren filename.png filename.html'."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How should I send a PixLocket PNG so the hidden page isn't stripped?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Always send the PNG as a Document or File (Email attachment, Google Drive, AirDrop, or WhatsApp/Telegram Document mode). Standard photo-compression uploads strip PNG metadata chunks."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

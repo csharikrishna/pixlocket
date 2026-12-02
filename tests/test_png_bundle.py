@@ -1,0 +1,262 @@
+import base64
+import io
+from pathlib import Path
+import unittest
+import zipfile
+
+from fastapi.testclient import TestClient
+
+from app import app
+from src.codebase_bundler import BundlerError, bundle_codebase, read_zip_to_files
+from src.game_template import generate_game_html
+from src.png_bundle import (
+    PNGError,
+    embed_html_source,
+    extract_html_source,
+    inspect_png,
+    validate_png,
+)
+from src.templates import list_templates, render_template
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE_PNG = ROOT / "assets" / "sample_cover.png"
+
+
+class PNGBundleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.png = SAMPLE_PNG.read_bytes()
+
+    def test_sample_is_valid_png(self):
+        info = validate_png(self.png)
+        self.assertEqual(info["width"], 1000)
+        self.assertEqual(info["height"], 620)
+
+    def test_polyglot_embed_and_extract_round_trip(self):
+        source = "<!doctype html><title>hello 🚀</title><script>const x = '</script>';</script>"
+        bundled = embed_html_source(self.png, source, polyglot=True)
+        self.assertEqual(extract_html_source(bundled), source)
+        self.assertEqual(validate_png(bundled)["width"], 1000)
+        self.assertIn(b"<plaintext>", bundled)
+        report = inspect_png(bundled)
+        self.assertTrue(report["has_polyglot_payload"])
+        self.assertTrue(report["is_polyglot_executable"])
+
+    def test_legacy_raw_metadata_extracts_cleanly(self):
+        source = "<!doctype html><title>raw</title>"
+        bundled = embed_html_source(self.png, source, polyglot=False)
+        self.assertEqual(extract_html_source(bundled), source)
+        report = inspect_png(bundled)
+        self.assertTrue(report["has_polyglot_payload"])
+        self.assertFalse(report["is_polyglot_executable"])
+
+    def test_embedding_replaces_previous_payload(self):
+        first = embed_html_source(self.png, "first source")
+        second = embed_html_source(first, "second source")
+        self.assertEqual(extract_html_source(second), "second source")
+
+    def test_corrupt_crc_is_rejected(self):
+        corrupt = bytearray(self.png)
+        corrupt[-5] ^= 0x01
+        with self.assertRaises(PNGError):
+            validate_png(bytes(corrupt))
+
+    def test_trailing_data_is_rejected(self):
+        with self.assertRaises(PNGError):
+            validate_png(self.png + b"trailing")
+
+    def test_missing_payload_is_rejected(self):
+        with self.assertRaises(PNGError):
+            extract_html_source(self.png)
+
+    def test_non_png_is_rejected(self):
+        with self.assertRaises(PNGError):
+            validate_png(b"not a png")
+
+
+class CodebaseBundlerTests(unittest.TestCase):
+    def test_bundles_multifile_zip_with_common_root(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr(
+                "my-site/index.html",
+                '<html><head><link rel="stylesheet" href="css/app.css"></head>'
+                '<body><img src="img/icon.svg"><script src="js/main.js"></script></body></html>',
+            )
+            zf.writestr("my-site/css/app.css", "body{background:url('../img/icon.svg');}")
+            zf.writestr("my-site/js/main.js", "console.log('</script> safe');")
+            zf.writestr("my-site/img/icon.svg", "<svg xmlns='http://www.w3.org/2000/svg'></svg>")
+
+        files = read_zip_to_files(buf.getvalue())
+        self.assertIn("index.html", files)
+        result = bundle_codebase(files)
+        self.assertEqual(result.entry_path, "index.html")
+        self.assertEqual(result.total_files, 4)
+        self.assertIn("data:image/svg+xml;base64,", result.html)
+        self.assertIn('<style data-bundled-src="css/app.css">', result.html)
+        self.assertIn("<\\/script> safe", result.html)
+
+    def test_rejects_zip_slip_path_traversal(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("../../evil.html", "<h1>bad</h1>")
+        with self.assertRaises(BundlerError):
+            read_zip_to_files(buf.getvalue())
+
+
+class TemplateSecurityTests(unittest.TestCase):
+    def test_all_templates_render_and_escape_xss(self):
+        payload = '</script><img src=x onerror="alert(1)"><script>alert(1)</script>'
+        specs = list_templates()
+        self.assertGreaterEqual(len(specs), 10)
+        for spec in specs:
+            values = {field["key"]: payload for field in spec["fields"] if field["kind"] != "select"}
+            html = render_template(spec["id"], values)
+            self.assertNotIn("<img src=x onerror=", html)
+            self.assertNotIn("<script>alert(1)</script>", html)
+            self.assertNotIn("https://", html)
+
+    def test_game_is_self_contained(self):
+        html = generate_game_html("My Breakout")
+        self.assertIn('<canvas id="game"', html)
+        self.assertIn("My Breakout", html)
+        self.assertIn("requestAnimationFrame", html)
+        self.assertNotIn("https://", html)
+        self.assertNotIn("<script src=", html)
+
+
+class FastAPIEndpointTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.client = TestClient(app)
+        cls.png_b64 = base64.b64encode(SAMPLE_PNG.read_bytes()).decode("ascii")
+
+    def test_health_security_headers_and_templates(self):
+        res = self.client.get("/api/health")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["name"], "PixLocket")
+        self.assertIn("Content-Security-Policy", res.headers)
+        self.assertEqual(res.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(res.headers.get("X-Content-Type-Options"), "nosniff")
+
+        tpls = self.client.get("/api/templates")
+        self.assertEqual(tpls.status_code, 200)
+        self.assertGreaterEqual(len(tpls.json()["templates"]), 10)
+
+        prev = self.client.post(
+            "/api/templates/preview",
+            json={"template_id": "love-letter", "values": {"recipient": "Maya"}},
+        )
+        self.assertEqual(prev.status_code, 200)
+        self.assertIn("Maya", prev.json()["html"])
+        self.assertTrue(prev.json()["audit"]["offline_ready"])
+
+    def test_generate_template_extract_and_zip(self):
+        gen = self.client.post(
+            "/api/generate",
+            json={
+                "image_base64": self.png_b64,
+                "filename": "maya_photo",
+                "payload_mode": "template",
+                "template_id": "love-letter",
+                "template_values": {"recipient": "Maya", "sender": "Arjun"},
+                "polyglot": True,
+            },
+        )
+        self.assertEqual(gen.status_code, 200)
+        data = gen.json()
+        self.assertEqual(data["png_filename"], "maya_photo.png")
+        self.assertTrue(data["inspect"]["is_polyglot_executable"])
+
+        ext = self.client.post("/api/extract", json={"image_base64": data["png_base64"]})
+        self.assertEqual(ext.status_code, 200)
+        self.assertIn("Maya", ext.json()["html"])
+
+        sb = self.client.post("/api/sandbox", json={"payload_base64": data["png_base64"]})
+        self.assertEqual(sb.status_code, 200)
+        sb_page = self.client.get(sb.json()["url"])
+        self.assertEqual(sb_page.status_code, 200)
+        self.assertIn("sandbox allow-scripts", sb_page.headers.get("Content-Security-Policy", ""))
+        self.assertEqual(sb_page.headers.get("X-Frame-Options"), "SAMEORIGIN")
+        self.assertEqual(sb_page.headers.get("X-Robots-Tag"), "noindex, nofollow")
+
+        pkg = self.client.post(
+            "/api/package-zip",
+            json={"png_base64": data["png_base64"], "filename": "maya_photo", "payload_mode": "template"},
+        )
+        self.assertEqual(pkg.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(pkg.content), "r") as zf:
+            names = set(zf.namelist())
+            self.assertIn("maya_photo.png", names)
+            self.assertIn("maya_photo_standalone.html", names)
+            self.assertIn("PixLocket_Viewer.html", names)
+            self.assertIn("manifest.json", names)
+            self.assertIn("README.txt", names)
+
+        viewer_res = self.client.get("/api/offline-viewer")
+        self.assertEqual(viewer_res.status_code, 200)
+        self.assertIn("extractFromPngBytes", viewer_res.text)
+
+    def test_generate_multifile_bundle(self):
+        gen = self.client.post(
+            "/api/generate",
+            json={
+                "image_base64": self.png_b64,
+                "filename": "my_app",
+                "payload_mode": "bundle",
+                "bundle_files": [
+                    {
+                        "path": "site/index.html",
+                        "content_base64": base64.b64encode(
+                            b'<!doctype html><link rel="stylesheet" href="app.css"><h1>Bundle</h1>'
+                        ).decode("ascii"),
+                    },
+                    {
+                        "path": "site/app.css",
+                        "content_base64": base64.b64encode(b"h1{color:red}").decode("ascii"),
+                    },
+                ],
+                "polyglot": True,
+            },
+        )
+        self.assertEqual(gen.status_code, 200)
+        data = gen.json()
+        self.assertIn("h1{color:red}", data["html"])
+        self.assertEqual(data["bundle"]["total_files"], 2)
+
+    def test_seo_geo_agentic_endpoints_and_brand_assets(self):
+        # Verify agentic onboarding docs & root SEO/GEO files are served cleanly
+        self.assertTrue((ROOT / "AGENTS.md").is_file())
+        self.assertTrue((ROOT / "CLAUDE.md").is_file())
+
+        for path in (
+            "/",
+            "/robots.txt",
+            "/sitemap.xml",
+            "/llms.txt",
+            "/llms-full.txt",
+            "/manifest.webmanifest",
+            "/og-banner.png",
+            "/pixlocket-logo.png",
+            "/favicon-32x32.png",
+            "/apple-touch-icon.png",
+            "/docs/ARCHITECTURE.md",
+            "/docs/FORMAT.md",
+            "/docs/SECURITY.md",
+        ):
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, 200, f"Expected 200 OK for {path}")
+
+        home_html = self.client.get("/").text
+        self.assertIn('property="og:image" content="/og-banner.png"', home_html)
+        self.assertIn('name="twitter:card" content="summary_large_image"', home_html)
+        self.assertIn("application/ld+json", home_html)
+        self.assertIn('"SoftwareApplication"', home_html)
+        self.assertIn('"FAQPage"', home_html)
+
+        health_res = self.client.get("/api/health")
+        self.assertEqual(health_res.headers.get("X-Robots-Tag"), "noindex, nofollow")
+
+
+if __name__ == "__main__":
+    unittest.main()

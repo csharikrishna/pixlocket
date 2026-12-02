@@ -1,0 +1,230 @@
+"""Standalone offline HTML viewer that unlocks any PixLocket PNG without renaming."""
+
+from __future__ import annotations
+
+_VIEWER_HTML = r"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PixLocket Offline Photo Unlocker</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+      background-color: #0d0a0c;
+      background-image:
+        radial-gradient(52rem 28rem at 82% 16%, rgba(234, 88, 12, 0.20), transparent 62%),
+        radial-gradient(42rem 24rem at 14% 88%, rgba(245, 158, 11, 0.14), transparent 64%);
+      color: #fff6ea;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    .card {
+      width: min(100%, 580px);
+      background: linear-gradient(155deg, rgba(28, 21, 26, 0.94), rgba(16, 12, 15, 0.92));
+      border: 1px solid rgba(255, 240, 220, 0.14);
+      border-radius: 24px; padding: 30px; text-align: center;
+      box-shadow: inset 0 1px 0 rgba(255, 246, 234, 0.08), 0 28px 64px rgba(0, 0, 0, 0.65);
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 13px; border-radius: 999px;
+      background: rgba(234, 88, 12, 0.14); border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #ffb24d; font: 700 11px ui-monospace, monospace;
+      letter-spacing: .08em; text-transform: uppercase;
+    }
+    h1 { margin: 14px 0 8px; font-size: 28px; letter-spacing: -0.03em; color: #fff6ea; }
+    p { margin: 0 0 22px; color: #ecd8c6; font-size: 14px; line-height: 1.6; }
+    .drop {
+      display: grid; place-items: center; min-height: 190px; padding: 24px;
+      border: 1.5px dashed rgba(255, 246, 234, 0.22); border-radius: 18px;
+      background: rgba(13, 10, 12, 0.72);
+      cursor: pointer; transition: .22s ease;
+    }
+    .drop:hover, .drop.over {
+      border-color: #f59e0b; background: rgba(234, 88, 12, 0.12);
+      box-shadow: 0 0 40px rgba(234, 88, 12, 0.18);
+    }
+    .drop strong { display: block; font-size: 16px; margin-bottom: 6px; color: #fff6ea; }
+    .drop span { font-size: 12px; color: #cbb6a6; }
+    .pill {
+      display: inline-block; margin-top: 14px; padding: 10px 22px; border-radius: 999px;
+      background: linear-gradient(90deg, #ea580c, #f59e0b); color: #fff;
+      font-size: 12px; font-weight: 700;
+    }
+    .err { margin-top: 14px; font: 12px ui-monospace, monospace; color: #fca5a5; min-height: 18px; }
+    .shutter-wrap { display: none; }
+    .shutter-wrap.ready { display: block; }
+    .shutter-stage {
+      position: relative; height: 320px; border-radius: 18px; overflow: hidden;
+      border: 1px solid rgba(255, 246, 234, 0.16); background: #0d0a0c;
+    }
+    .door {
+      position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden;
+      background: #0d0a0c; transition: transform .65s cubic-bezier(0.76, 0, 0.24, 1);
+    }
+    .door.left { left: 0; border-right: 1px solid rgba(245, 158, 11, 0.35); }
+    .door.right { right: 0; border-left: 1px solid rgba(245, 158, 11, 0.35); }
+    .door img { width: 200%; max-width: none; height: 100%; object-fit: cover; opacity: .7; }
+    .door.right img { transform: translateX(-50%); }
+    .shutter-stage.open .door.left { transform: translateX(-104%); }
+    .shutter-stage.open .door.right { transform: translateX(104%); }
+    .dial-overlay {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      background: rgba(13, 10, 12, 0.42); backdrop-filter: blur(3px);
+      transition: opacity .28s ease;
+    }
+    .shutter-stage.open .dial-overlay { opacity: 0; pointer-events: none; }
+    .unlock-btn {
+      display: inline-flex; align-items: center; gap: 10px;
+      border: 1px solid rgba(255, 178, 77, 0.65); border-radius: 999px;
+      background: linear-gradient(135deg, #ea580c, #f59e0b); color: #fff;
+      padding: 14px 28px; font-size: 14px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 0 36px rgba(234, 88, 12, 0.5); transition: transform .25s ease;
+    }
+    .unlock-btn:hover { transform: scale(1.04); }
+    .unlock-btn svg { transition: transform .35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .shutter-stage.turning .unlock-btn svg { transform: rotate(90deg) scale(1.15); }
+    .skip-link {
+      margin-top: 12px; background: none; border: 0; color: #cbb6a6;
+      font: 12px ui-monospace, monospace; cursor: pointer; text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">PixLocket Offline Unlocker</span>
+    <h1 id="heading">Drop the photo to unlock</h1>
+    <p id="subtext">No renaming needed. Drop any PixLocket <strong>.png</strong> or <strong>.html.png</strong> file here to turn the key and reveal the interactive page inside — 100% offline.</p>
+    <label class="drop" id="drop">
+      <input id="fileInput" type="file" hidden />
+      <div>
+        <strong>Choose or drop a PixLocket photo</strong>
+        <span>Accepts .png, .html.png, or any renamed PixLocket image</span>
+        <div><span class="pill">Browse Photo File</span></div>
+      </div>
+    </label>
+    <div class="shutter-wrap" id="shutterWrap">
+      <div class="shutter-stage" id="shutterStage">
+        <div class="door left"><img id="imgLeft" alt="" /></div>
+        <div class="door right"><img id="imgRight" alt="" /></div>
+        <div class="dial-overlay">
+          <button type="button" class="unlock-btn" id="unlockBtn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
+            <span>Turn Key &amp; Unlock Photo</span>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="skip-link" id="resetBtn">Choose a different photo</button>
+    </div>
+    <div class="err" id="err"></div>
+  </main>
+<script>
+(() => {
+  const drop = document.getElementById('drop');
+  const input = document.getElementById('fileInput');
+  const errEl = document.getElementById('err');
+  const shutterWrap = document.getElementById('shutterWrap');
+  const shutterStage = document.getElementById('shutterStage');
+  const unlockBtn = document.getElementById('unlockBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const imgLeft = document.getElementById('imgLeft');
+  const imgRight = document.getElementById('imgRight');
+  const heading = document.getElementById('heading');
+  let pendingHtml = null;
+
+  function extractFromPngBytes(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    for (let i = 0; i < 8; i++) {
+      if (bytes[i] !== sig[i]) throw new Error('Not a valid PNG image.');
+    }
+    const view = new DataView(buffer);
+    let offset = 8;
+    const dec = new TextDecoder('utf-8');
+    while (offset + 12 <= bytes.length) {
+      const len = view.getUint32(offset, false);
+      const type = String.fromCharCode(bytes[offset+4], bytes[offset+5], bytes[offset+6], bytes[offset+7]);
+      const dataStart = offset + 8;
+      const dataEnd = dataStart + len;
+      if (dataEnd + 4 > bytes.length) throw new Error('Corrupted or truncated PNG chunk.');
+      if (type === 'iTXt') {
+        const chunk = bytes.subarray(dataStart, dataEnd);
+        const nul1 = chunk.indexOf(0);
+        if (nul1 > 0) {
+          const kw = String.fromCharCode(...chunk.subarray(0, nul1));
+          if (kw === 'PixLocket HTML' || kw === 'PolyglotLab HTML') {
+            let p = nul1 + 3;
+            const nul2 = chunk.indexOf(0, p);
+            if (nul2 < 0) throw new Error('Malformed iTXt header.');
+            p = nul2 + 1;
+            const nul3 = chunk.indexOf(0, p);
+            if (nul3 < 0) throw new Error('Malformed iTXt header.');
+            const rawText = dec.decode(chunk.subarray(nul3 + 1));
+            const m = rawText.match(/<!--PL:HTML:B64-->\*\/.*?var b="([A-Za-z0-9+/=]+)";.*?\/\*<!--\/PL:HTML:B64-->/s);
+            if (m) {
+              const bin = atob(m[1]);
+              const u = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+              return dec.decode(u);
+            }
+            return rawText;
+          }
+        }
+      }
+      offset = dataEnd + 4;
+      if (type === 'IEND') break;
+    }
+    throw new Error('No PixLocket hidden page found in this PNG.');
+  }
+
+  async function openFile(file) {
+    if (!file) return;
+    errEl.textContent = '';
+    try {
+      pendingHtml = extractFromPngBytes(await file.arrayBuffer());
+      const url = URL.createObjectURL(file);
+      imgLeft.src = url;
+      imgRight.src = url;
+      drop.style.display = 'none';
+      shutterWrap.classList.add('ready');
+      heading.textContent = 'Locket Verified: ' + file.name;
+    } catch (e) {
+      errEl.textContent = e && e.message ? e.message : 'Could not unlock this PNG.';
+    }
+  }
+
+  unlockBtn.addEventListener('click', () => {
+    if (!pendingHtml) return;
+    shutterStage.classList.add('turning');
+    setTimeout(() => shutterStage.classList.add('open'), 240);
+    setTimeout(() => {
+      document.open();
+      document.write(pendingHtml);
+      document.close();
+    }, 820);
+  });
+
+  resetBtn.addEventListener('click', () => {
+    pendingHtml = null;
+    shutterStage.classList.remove('turning', 'open');
+    shutterWrap.classList.remove('ready');
+    drop.style.display = 'grid';
+    heading.textContent = 'Drop the photo to unlock';
+    errEl.textContent = '';
+  });
+
+  input.addEventListener('change', e => openFile(e.target.files && e.target.files[0]));
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => openFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]));
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def generate_offline_viewer_html() -> str:
+    """Return the self-contained offline PNG-to-HTML unlocker page."""
+    return _VIEWER_HTML

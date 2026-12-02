@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vercel/
+.vercel_python_packages/
+.venv/
+venv/
+tests/
+frontend/node_modules/
+frontend/tsconfig.tsbuildinfo
+*.log
+*.zip
+run.bat
+run.sh
