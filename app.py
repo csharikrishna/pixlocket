@@ -35,6 +35,7 @@ from src.codebase_bundler import (
 from src.png_bundle import (
     PNGError,
     embed_html_source,
+    extract_any_container,
     extract_html_source,
     inspect_png,
     validate_png,
@@ -400,10 +401,9 @@ def download_offline_viewer() -> Response:
 
 @app.post("/api/extract")
 def api_extract(req: ExtractRequest) -> dict[str, object]:
-    png = _decode_png(req.image_base64)
+    raw = _decode_b64(req.image_base64, max_bytes=MAX_IMAGE_BYTES, label="Uploaded file")
     try:
-        source = extract_html_source(png)
-        info = inspect_png(png)
+        source, info = extract_any_container(raw)
     except PNGError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {

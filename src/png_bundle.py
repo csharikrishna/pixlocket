@@ -377,3 +377,229 @@ def inspect_png(png: bytes) -> dict[str, object]:
         "embedded_html_bytes": embedded_html_bytes,
         "chunks": chunk_rows,
     }
+
+
+def _decode_embedded_marker_bytes(blob: bytes) -> str | None:
+    """Extract UTF-8 HTML from an embedded PixLocket marker or raw HTML segment."""
+    text = blob.decode("utf-8", errors="ignore")
+    match = _B64_PATTERN.search(text)
+    if match:
+        try:
+            decoded = base64.b64decode(match.group(1), validate=True)
+            return decoded.decode("utf-8")
+        except (binascii.Error, ValueError, UnicodeDecodeError):
+            pass
+    for prefix in ("PixLocket HTML:", "PolyglotLab HTML:"):
+        idx = text.find(prefix)
+        if idx >= 0:
+            candidate = text[idx + len(prefix) :].strip()
+            if candidate:
+                return candidate
+    return None
+
+
+def _jpeg_dimensions(data: bytes) -> tuple[int, int]:
+    """Read pixel dimensions from JPEG SOF markers when available."""
+    pos = 2
+    n = len(data)
+    while pos + 4 <= n:
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        while pos < n and data[pos] == 0xFF:
+            pos += 1
+        if pos >= n:
+            break
+        marker = data[pos]
+        pos += 1
+        if marker in (0xD8, 0xD9, 0x00) or (0xD0 <= marker <= 0xD7):
+            continue
+        if pos + 2 > n:
+            break
+        seg_len = struct.unpack_from(">H", data, pos)[0]
+        if seg_len < 2 or pos + seg_len > n:
+            break
+        if marker in (0xC0, 0xC1, 0xC2, 0xC3) and pos + 7 <= n:
+            height, width = struct.unpack_from(">HH", data, pos + 3)
+            return int(width), int(height)
+        if marker == 0xDA:  # Start of Scan
+            break
+        pos += seg_len
+    return 0, 0
+
+
+def _synthetic_inspect(label: str, raw_len: int, html: str, width: int = 0, height: int = 0) -> dict[str, object]:
+    html_bytes = len(html.encode("utf-8"))
+    return {
+        "width": width,
+        "height": height,
+        "bit_depth": 8,
+        "color_type": 6,
+        "color_label": label,
+        "chunk_count": 1,
+        "file_bytes": raw_len,
+        "has_polyglot_payload": True,
+        "is_polyglot_executable": True,
+        "embedded_html_bytes": html_bytes,
+        "chunks": [],
+    }
+
+
+def _extract_from_jpeg(data: bytes) -> tuple[str, dict[str, object]] | None:
+    """Scan JPEG COM / APPn / XMP segments and trailing bytes for preserved PixLocket payloads."""
+    pos = 2
+    n = len(data)
+    candidates: list[bytes] = []
+    while pos + 2 <= n:
+        if data[pos] != 0xFF:
+            break
+        while pos < n and data[pos] == 0xFF:
+            pos += 1
+        if pos >= n:
+            break
+        marker = data[pos]
+        pos += 1
+        if marker == 0xD9:  # EOI
+            if pos < n:
+                candidates.append(data[pos:])
+            break
+        if marker == 0x00 or (0xD0 <= marker <= 0xD7):
+            continue
+        if pos + 2 > n:
+            break
+        seg_len = struct.unpack_from(">H", data, pos)[0]
+        if seg_len < 2 or pos + seg_len > n:
+            break
+        seg_data = data[pos + 2 : pos + seg_len]
+        if marker == 0xFE or (0xE0 <= marker <= 0xEF):
+            candidates.append(seg_data)
+        if marker == 0xDA:
+            eoi = data.find(b"\xff\xd9", pos + seg_len)
+            if eoi >= 0 and eoi + 2 < n:
+                candidates.append(data[eoi + 2 :])
+            break
+        pos += seg_len
+
+    for blob in candidates:
+        png_idx = blob.find(PNG_SIGNATURE)
+        if png_idx >= 0:
+            try:
+                sub_png = blob[png_idx:]
+                return extract_html_source(sub_png), inspect_png(sub_png)
+            except PNGError:
+                pass
+        decoded = _decode_embedded_marker_bytes(blob)
+        if decoded is not None:
+            w, h = _jpeg_dimensions(data)
+            return decoded, _synthetic_inspect("JPEG Container", len(data), decoded, w, h)
+    return None
+
+
+def _extract_from_webp(data: bytes) -> tuple[str, dict[str, object]] | None:
+    """Scan WebP RIFF chunks (e.g. PLKT, XMP , EXIF) for preserved PixLocket payloads."""
+    pos = 12
+    n = len(data)
+    while pos + 8 <= n:
+        fourcc = data[pos : pos + 4]
+        chunk_len = struct.unpack_from("<I", data, pos + 4)[0]
+        data_start = pos + 8
+        data_end = min(n, data_start + chunk_len)
+        payload = data[data_start:data_end]
+        if fourcc not in (b"VP8 ", b"VP8L", b"VP8X"):
+            decoded = _decode_embedded_marker_bytes(payload)
+            if decoded is not None:
+                return decoded, _synthetic_inspect("WebP Container", n, decoded)
+            png_idx = payload.find(PNG_SIGNATURE)
+            if png_idx >= 0:
+                try:
+                    return extract_html_source(payload[png_idx:]), inspect_png(payload[png_idx:])
+                except PNGError:
+                    pass
+        pos = data_start + chunk_len + (chunk_len & 1)
+    return None
+
+
+def extract_any_container(raw: bytes) -> tuple[str, dict[str, object]]:
+    """Extract embedded PixLocket HTML from PNG, ZIP bundle, HTML, JPEG, WebP, or GIF."""
+    if raw.startswith(PNG_SIGNATURE):
+        try:
+            return extract_html_source(raw), inspect_png(raw)
+        except PNGError as exc:
+            # Fallback: scan auxiliary PNG text chunks if a converter moved the marker into XMP/tEXt/zTXt
+            try:
+                for chunk in iter_chunks(raw, verify_crc=True):
+                    if chunk.chunk_type in (b"iTXt", b"tEXt", b"zTXt"):
+                        blob = chunk.data
+                        if chunk.chunk_type == b"zTXt" and b"\x00" in blob:
+                            _, comp = blob.split(b"\x00", 1)
+                            if len(comp) > 1 and comp[0] == 0:
+                                try:
+                                    blob = zlib.decompress(comp[1:])
+                                except zlib.error:
+                                    pass
+                        decoded = _decode_embedded_marker_bytes(blob)
+                        if decoded is not None:
+                            return decoded, inspect_png(raw)
+            except PNGError:
+                pass
+            raise exc
+
+    if raw.startswith(b"PK\x03\x04"):
+        from src.codebase_bundler import BundlerError, read_zip_to_files
+
+        try:
+            files = read_zip_to_files(raw)
+        except BundlerError as exc:
+            raise PNGError(str(exc)) from exc
+
+        for name, content in files.items():
+            if name.lower().endswith(".png") and content.startswith(PNG_SIGNATURE):
+                try:
+                    return extract_html_source(content), inspect_png(content)
+                except PNGError:
+                    continue
+        for name, content in files.items():
+            if name.lower().endswith(("_standalone.html", ".html", ".htm")):
+                text = content.decode("utf-8", errors="replace")
+                decoded = _decode_embedded_marker_bytes(content) or text
+                return decoded, _synthetic_inspect("ZIP Bundle", len(raw), decoded)
+        raise PNGError("ZIP archive contains no PixLocket PNG or HTML file.")
+
+    fmt = detect_non_png_format(raw)
+    if fmt == "JPEG":
+        extracted = _extract_from_jpeg(raw)
+        if extracted is not None:
+            return extracted
+        raise PNGError(
+            "This file is a JPEG image with no hidden payload inside. "
+            "Messaging apps (like WhatsApp or Instagram) convert PNGs sent as normal photos into JPEG and strip hidden chunks. "
+            "Ask the sender to send the original .png or .zip as a Document / File."
+        )
+    if fmt == "WebP":
+        extracted = _extract_from_webp(raw)
+        if extracted is not None:
+            return extracted
+        raise PNGError(
+            "This file is a WebP image with no hidden payload inside. "
+            "Messaging or gallery conversion stripped hidden metadata chunks. Send the original .png or .zip as a Document / File."
+        )
+    if fmt == "GIF":
+        decoded = _decode_embedded_marker_bytes(raw)
+        if decoded is not None:
+            return decoded, _synthetic_inspect("GIF Container", len(raw), decoded)
+        raise PNGError("This GIF image contains no PixLocket payload.")
+    if fmt in {"HEIC", "AVIF", "ISO-BMFF"}:
+        decoded = _decode_embedded_marker_bytes(raw)
+        if decoded is not None:
+            return decoded, _synthetic_inspect(f"{fmt} Container", len(raw), decoded)
+        raise PNGError(
+            f"This file is a {fmt} phone photo with no hidden payload inside. "
+            "Ask the sender to send the original .png or .zip as a Document / File."
+        )
+
+    head = raw[:4096].decode("utf-8", errors="ignore").lstrip().lower()
+    if head.startswith(("<!doctype html", "<html")) or POLYGLOT_MARKER_START.lower() in head:
+        decoded = _decode_embedded_marker_bytes(raw) or raw.decode("utf-8", errors="replace")
+        return decoded, _synthetic_inspect("HTML File", len(raw), decoded)
+
+    raise PNGError("Not a recognized PixLocket PNG, ZIP bundle, HTML, or metadata-bearing image file.")

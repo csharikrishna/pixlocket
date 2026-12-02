@@ -12,6 +12,7 @@ from src.game_template import generate_game_html
 from src.png_bundle import (
     PNGError,
     embed_html_source,
+    extract_any_container,
     extract_html_source,
     inspect_png,
     validate_png,
@@ -82,6 +83,34 @@ class PNGBundleTests(unittest.TestCase):
         with self.assertRaises(PNGError) as stripped_ctx:
             extract_html_source(self.png)
         self.assertIn("Document", str(stripped_ctx.exception))
+
+    def test_extract_any_container_handles_jpeg_webp_and_zip(self):
+        payload_html = "<!doctype html><title>Multi</title><h1>Hi</h1>"
+        bundled_png = embed_html_source(self.png, payload_html, polyglot=True)
+
+        # 1) ZIP bundle containing locked PNG
+        zip_buf = io.BytesIO()
+        with zipfile.ZipFile(zip_buf, "w") as zf:
+            zf.writestr("keepsake.png", bundled_png)
+        html_from_zip, info_from_zip = extract_any_container(zip_buf.getvalue())
+        self.assertEqual(html_from_zip, payload_html)
+        self.assertTrue(info_from_zip["has_polyglot_payload"])
+
+        # 2) JPEG with COM segment preserving PixLocket marker
+        marker_text = b"PixLocket HTML: " + payload_html.encode("utf-8")
+        seg = b"\xff\xfe" + len(marker_text + b"  ").to_bytes(2, "big") + marker_text
+        jpeg_with_com = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + seg + b"\xff\xd9"
+        html_from_jpg, info_from_jpg = extract_any_container(jpeg_with_com)
+        self.assertEqual(html_from_jpg, payload_html)
+        self.assertEqual(info_from_jpg["color_label"], "JPEG Container")
+
+        # 3) WebP RIFF container with custom PLKT chunk
+        plkt = b"PLKT" + len(marker_text).to_bytes(4, "little") + marker_text + (b"\x00" if len(marker_text) % 2 else b"")
+        riff_size = (4 + len(plkt)).to_bytes(4, "little")
+        webp_blob = b"RIFF" + riff_size + b"WEBP" + plkt
+        html_from_webp, info_from_webp = extract_any_container(webp_blob)
+        self.assertEqual(html_from_webp, payload_html)
+        self.assertEqual(info_from_webp["color_label"], "WebP Container")
 
 
 class CodebaseBundlerTests(unittest.TestCase):

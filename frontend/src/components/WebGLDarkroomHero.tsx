@@ -436,7 +436,7 @@ export function WebGLDarkroomHero({ onStartStudio, onOpenUnlock, onOpenTemplates
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-4">
-            {/* Action 01: Chamfered Optical Lock Blade (Top-Left + Bottom-Right 13px bevel cut) */}
+            {/* Action 1: Chamfered Optical Lock Blade (Top-Left + Bottom-Right bevel) */}
             <button
               type="button"
               onClick={onStartStudio}
@@ -447,19 +447,16 @@ export function WebGLDarkroomHero({ onStartStudio, onOpenUnlock, onOpenTemplates
               }}
               className="blade-shell blade-shell-lock chamfer-a group"
             >
-              <span className="blade-face-lock chamfer-a h-[52px] gap-3.5 pl-3 pr-5 text-white">
+              <span className="blade-face-lock chamfer-a h-12 gap-3 pl-2.5 pr-5 text-sm font-semibold text-white">
                 <span className="blade-reticle chamfer-sm relative z-10 inline-flex h-8 w-8 items-center justify-center border border-[#ffb24d]/45 bg-[#0d0a0c]/85 text-[#ffb24d]">
                   <Lock className="h-3.5 w-3.5" />
                 </span>
-                <span className="relative z-10 flex flex-col items-start text-left leading-none">
-                  <span className="font-mono text-[9px] tracking-[0.18em] text-[#ffd79a]/90">01 // SEAL .PNG</span>
-                  <span className="mt-1 text-sm font-bold tracking-[-0.01em] text-white">Create a PixLocket</span>
-                </span>
-                <ArrowDownRight className="relative z-10 ml-1 h-4 w-4 text-[#ffe7c2] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
+                <span className="relative z-10 tracking-[-0.01em] text-white">Create a PixLocket</span>
+                <ArrowDownRight className="relative z-10 h-4 w-4 text-[#ffe7c2] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
               </span>
             </button>
 
-            {/* Action 02: Opposing Chamfer Split-Shutter Blade (Bottom-Left + Top-Right 13px bevel cut) */}
+            {/* Action 2: Opposing Chamfer Split-Shutter Blade (Bottom-Left + Top-Right bevel) */}
             <button
               type="button"
               onClick={onOpenUnlock}
@@ -470,34 +467,27 @@ export function WebGLDarkroomHero({ onStartStudio, onOpenUnlock, onOpenTemplates
               }}
               className="blade-shell blade-shell-unlock chamfer-b group"
             >
-              <span className="blade-face-unlock chamfer-b h-[52px] gap-3.5 pl-3 pr-5 text-[#fff6ea]">
+              <span className="blade-face-unlock chamfer-b h-12 gap-3 pl-2.5 pr-5 text-sm font-semibold text-[#fff6ea]">
                 <span aria-hidden="true" className="blade-shutter-l" />
                 <span aria-hidden="true" className="blade-shutter-r" />
                 <span className="chamfer-sm relative z-10 inline-flex h-8 w-8 items-center justify-center border border-[#ffb24d]/45 bg-[#0d0a0c]/90 text-[#ffb24d]">
                   <KeyRound className="blade-key-dial h-3.5 w-3.5" />
                 </span>
-                <span className="relative z-10 flex flex-col items-start text-left leading-none">
-                  <span className="font-mono text-[9px] tracking-[0.18em] text-[#ffb24d]/85 transition-colors group-hover:text-white/90">
-                    02 // SPLIT .HTML
-                  </span>
-                  <span className="mt-1 text-sm font-bold tracking-[-0.01em] text-[#fff6ea] transition-colors group-hover:text-white">
-                    Unlock a Photo
-                  </span>
+                <span className="relative z-10 tracking-[-0.01em] text-[#fff6ea] transition-colors group-hover:text-white">
+                  Unlock a Photo
                 </span>
               </span>
             </button>
 
-            {/* Action 03: Unboxed Architectural Coordinate Index (Zero generic pill outline) */}
+            {/* Link 3: Clean Inline Template Gallery Link */}
             <button
               type="button"
               onClick={onOpenTemplates}
-              className="group inline-flex items-center gap-2.5 border-b border-dashed border-[#ffb24d]/35 px-2 py-2.5 font-mono text-xs font-medium tracking-[0.12em] text-[#e7cfba] transition hover:border-[#ffb24d] hover:text-[#fff6ea]"
+              className="group inline-flex items-center gap-2 px-2 py-2 text-sm font-semibold text-[#e7cfba] transition hover:text-[#fff6ea]"
             >
-              <span className="text-[#ffb24d]">[</span>
-              <span className="h-1.5 w-1.5 bg-[#f59e0b] animate-beacon" />
-              <span>10 TEMPLATES</span>
+              <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b] animate-beacon" />
+              <span>10 free templates</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#ffb24d] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              <span className="text-[#ffb24d]">]</span>
             </button>
           </div>
         </div>

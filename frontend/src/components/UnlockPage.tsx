@@ -145,17 +145,6 @@ export function UnlockPage() {
       const bytes = new Uint8Array(buffer)
       const sniff = sniffBytesKind(bytes)
 
-      if (sniff.kind === 'other_image') {
-        const fmt = sniff.label || 'JPEG'
-        setErrorInfo({
-          kind: 'converted_photo',
-          formatLabel: fmt,
-          title: `Converted to ${fmt} — Hidden app was erased`,
-          message: `Your device saved a ${fmt} copy instead of an original PixLocket PNG. Sending PNGs as a regular Photo on WhatsApp, Instagram, or iMessage converts PNG → ${fmt} and deletes all hidden chunks.`,
-        })
-        return
-      }
-
       if (sniff.kind === 'html') {
         setScanPhase('sandboxing')
         setPhotoPreviewUrl((prev) => {
@@ -206,10 +195,17 @@ export function UnlockPage() {
           message: msg,
         })
       } else if (lower.includes('jpeg') || lower.includes('webp') || lower.includes('heic') || lower.includes('avif')) {
+        const fmt = lower.includes('jpeg')
+          ? 'JPEG'
+          : lower.includes('webp')
+            ? 'WebP'
+            : lower.includes('heic') || lower.includes('avif')
+              ? 'HEIC / AVIF'
+              : 'Re-encoded Photo'
         setErrorInfo({
           kind: 'converted_photo',
-          formatLabel: 'Re-encoded Photo',
-          title: 'Photo was compressed by a messaging app',
+          formatLabel: fmt,
+          title: `Converted to ${fmt} — No hidden payload left`,
           message: msg,
         })
       } else {
@@ -508,7 +504,7 @@ export function UnlockPage() {
                       Drop your photo here to unlock
                     </h2>
                     <p className="mt-2 max-w-md text-xs leading-relaxed text-[#cbb6a6]">
-                      Accepts any <code>.png</code>, <code>.html.png</code>, or renamed PixLocket file.
+                      Accepts <code>.png</code>, <code>.html.png</code>, <code>.zip</code> bundles, <code>.html</code>, or metadata-bearing <code>.jpg</code> / <code>.webp</code>.
                     </p>
                     <span className="mt-5 inline-flex items-center rounded-full bg-gradient-to-r from-[#ea580c] to-[#f59e0b] px-6 py-2.5 text-xs font-semibold text-white shadow-lg shadow-[#ea580c]/30">
                       Choose Photo File

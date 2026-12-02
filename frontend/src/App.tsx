@@ -289,11 +289,11 @@ export default function App() {
     }
   }
 
-  const navItems: { id: NavPage; code: string; label: string }[] = [
-    { id: 'studio', code: '01', label: 'LOCK' },
-    { id: 'templates', code: '02', label: 'TEMPLATES' },
-    { id: 'learn', code: '03', label: 'ANATOMY' },
-    { id: 'extract', code: '04', label: 'UNLOCK' },
+  const navItems: { id: NavPage; label: string }[] = [
+    { id: 'studio', label: 'Lock Studio' },
+    { id: 'templates', label: 'Templates' },
+    { id: 'learn', label: 'Learn' },
+    { id: 'extract', label: 'Unlock' },
   ]
 
   return (
@@ -304,7 +304,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => navigate('studio')}
-            className="font-display group inline-flex items-center gap-3 pr-4 text-base font-extrabold tracking-tight text-[#fff6ea]"
+            className="font-display group inline-flex items-center gap-3 pr-4 text-lg font-extrabold tracking-tight text-[#fff6ea]"
           >
             <span className="chamfer-sm inline-flex h-8 w-8 items-center justify-center bg-gradient-to-br from-[#ffb24d]/50 to-[#ea580c]/30 p-[1px] transition-transform duration-300 group-hover:scale-105">
               <img
@@ -316,9 +316,6 @@ export default function App() {
               />
             </span>
             <span className="tracking-[-0.02em]">pixlocket</span>
-            <span className="hidden border-l border-white/15 pl-2.5 font-mono text-[10px] font-medium tracking-[0.14em] text-[#ffb24d]/75 xl:inline">
-              0x89504E47
-            </span>
           </button>
 
           {/* Desktop Machined Channel Strip */}
@@ -331,21 +328,20 @@ export default function App() {
                   type="button"
                   aria-current={active ? 'page' : undefined}
                   onClick={() => navigate(item.id)}
-                  className={`optical-channel inline-flex items-center gap-2 px-5 font-mono text-[11px] font-medium tracking-[0.14em] ${
-                    active ? 'text-[#ffb24d]' : 'text-[#ccb7a6] hover:bg-white/[0.03] hover:text-[#fff6ea]'
+                  className={`optical-channel inline-flex items-center px-6 text-[14px] font-medium ${
+                    active ? 'text-[#ffb24d]' : 'text-[#d8c4b4] hover:bg-white/[0.03] hover:text-[#fff6ea]'
                   }`}
                 >
-                  <span className={active ? 'text-[#ea580c]' : 'text-white/35'}>{item.code}</span>
                   <span>{item.label}</span>
                 </button>
               )
             })}
           </nav>
 
-          <div className="flex items-center gap-3.5 pl-4">
-            <span className="hidden items-center gap-2 border border-white/10 bg-black/40 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] text-[#cbb6a6] sm:inline-flex">
-              <span className={`h-1.5 w-1.5 ${backendOk === false ? 'bg-[#ef4444]' : 'bg-[#f59e0b] animate-beacon'}`} />
-              {backendOk === false ? 'OFFLINE' : 'LOCAL // READY'}
+          <div className="flex items-center gap-4 pl-4">
+            <span className="hidden items-center gap-2 font-mono text-[11px] text-[#cbb6a6] sm:inline-flex">
+              <span className={`h-2 w-2 rounded-full ${backendOk === false ? 'bg-[#ef4444]' : 'bg-[#f59e0b] animate-beacon'}`} />
+              {backendOk === false ? 'Offline' : 'Local Studio'}
             </span>
 
             <button
@@ -353,9 +349,8 @@ export default function App() {
               onClick={() => navigate('extract')}
               className="chamfer-sm group hidden bg-gradient-to-r from-[#ffb24d] to-[#ea580c] p-[1px] transition-transform duration-200 hover:-translate-y-0.5 sm:inline-flex"
             >
-              <span className="chamfer-sm inline-flex items-center gap-2 bg-[#140d10] px-3.5 py-1.5 font-mono text-[11px] font-semibold tracking-[0.12em] text-[#fff6ea] transition-colors group-hover:bg-[#ea580c] group-hover:text-white">
-                <span className="text-[#ffb24d] group-hover:text-white">[+]</span>
-                <span>DECODE .PNG</span>
+              <span className="chamfer-sm inline-flex items-center bg-[#140d10] px-4 py-1.5 text-xs font-semibold text-[#fff6ea] transition-colors group-hover:bg-[#ea580c] group-hover:text-white">
+                Open Photo
               </span>
             </button>
 
@@ -379,15 +374,12 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => navigate(item.id)}
-                  className={`flex items-center justify-between py-3.5 text-left font-mono text-xs font-semibold tracking-[0.14em] ${
+                  className={`flex items-center justify-between py-3.5 text-left text-base font-semibold ${
                     page === item.id ? 'text-[#ffb24d]' : 'text-[#fff6ea]'
                   }`}
                 >
-                  <span>
-                    <span className="mr-2.5 text-white/40">{item.code}</span>
-                    {item.label}
-                  </span>
-                  <span className="text-[#cbb6a6]">→</span>
+                  <span>{item.label}</span>
+                  <span className="font-mono text-xs text-[#cbb6a6]">→</span>
                 </button>
               ))}
             </div>
