@@ -127,6 +127,13 @@ class PNGBundleTests(unittest.TestCase):
         extracted_webp_html, _ = extract_any_container(locked_webp)
         self.assertEqual(extracted_webp_html, large_html)
 
+        # 6) ZIP containing a locked JPEG or plain arbitrary files opens cleanly
+        zip_jpg = io.BytesIO()
+        with zipfile.ZipFile(zip_jpg, "w") as zf:
+            zf.writestr("keepsake.jpg", locked_jpg)
+        extracted_zip_jpg, _ = extract_any_container(zip_jpg.getvalue())
+        self.assertEqual(extracted_zip_jpg, large_html)
+
 
 class CodebaseBundlerTests(unittest.TestCase):
     def test_bundles_multifile_zip_with_common_root(self):

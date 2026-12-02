@@ -663,7 +663,7 @@ def extract_any_container(raw: bytes) -> tuple[str, dict[str, object]]:
             raise exc
 
     if raw.startswith(b"PK\x03\x04"):
-        from src.codebase_bundler import BundlerError, read_zip_to_files
+        from src.codebase_bundler import BundlerError, bundle_codebase, read_zip_to_files
 
         try:
             files = read_zip_to_files(raw)
@@ -671,9 +671,9 @@ def extract_any_container(raw: bytes) -> tuple[str, dict[str, object]]:
             raise PNGError(str(exc)) from exc
 
         for name, content in files.items():
-            if name.lower().endswith(".png") and content.startswith(PNG_SIGNATURE):
+            if name.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")):
                 try:
-                    return extract_html_source(content), inspect_png(content)
+                    return extract_any_container(content)
                 except PNGError:
                     continue
         for name, content in files.items():
@@ -681,7 +681,11 @@ def extract_any_container(raw: bytes) -> tuple[str, dict[str, object]]:
                 text = content.decode("utf-8", errors="replace")
                 decoded = _decode_embedded_marker_bytes(content) or text
                 return decoded, _synthetic_inspect("ZIP Bundle", len(raw), decoded)
-        raise PNGError("ZIP archive contains no PixLocket PNG or HTML file.")
+        try:
+            bundled = bundle_codebase(files)
+            return bundled.html, _synthetic_inspect("ZIP Vault", len(raw), bundled.html)
+        except BundlerError as exc:
+            raise PNGError(str(exc)) from exc
 
     fmt = detect_non_png_format(raw)
     if fmt == "JPEG":
