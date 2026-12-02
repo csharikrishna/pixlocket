@@ -59,12 +59,37 @@ def _chunk_bytes(chunk_type: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
 
 
+def detect_non_png_format(data: bytes) -> str | None:
+    """Identify common raster/document formats when PNG magic bytes are missing."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "JPEG"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "WebP"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "GIF"
+    if len(data) >= 12 and data[4:8] == b"ftyp":
+        brand = data[8:12]
+        if brand in {b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1"}:
+            return "HEIC"
+        if brand in {b"avif", b"avis"}:
+            return "AVIF"
+        return "ISO-BMFF"
+    return None
+
+
 def iter_chunks(png: bytes, *, verify_crc: bool = True) -> Iterator[PNGChunk]:
     """Yield all chunks and reject truncation, invalid CRCs, or trailing bytes."""
     if not isinstance(png, (bytes, bytearray, memoryview)):
         raise TypeError("PNG data must be bytes-like.")
     data = bytes(png)
     if not data.startswith(PNG_SIGNATURE):
+        fmt = detect_non_png_format(data)
+        if fmt is not None:
+            raise PNGError(
+                f"This file is a {fmt} image, not an original PixLocket PNG. "
+                f"Messaging apps (like WhatsApp or Instagram) convert PNGs sent as normal photos into {fmt} and strip hidden chunks. "
+                "Ask the sender to send the .png as a Document / File or ZIP archive."
+            )
         raise PNGError("Not a PNG file: signature is missing.")
 
     offset = len(PNG_SIGNATURE)
@@ -278,7 +303,10 @@ def extract_html_source(png: bytes) -> str:
             if parsed is not None:
                 found.append(parsed[0])
     if not found:
-        raise PNGError("No Polyglot Lab HTML source was found in this PNG.")
+        raise PNGError(
+            "No PixLocket HTML payload was found in this PNG. "
+            "If it was shared as a photo or re-saved on a phone, metadata chunks were stripped—resend the original .png as a Document / File or ZIP."
+        )
     if len(found) > 1:
         raise PNGError("PNG contains multiple Polyglot Lab source payloads.")
     return found[0]

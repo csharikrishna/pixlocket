@@ -274,6 +274,12 @@ export function DualPreviewLab({
 
           {zipError && <p className="font-mono text-xs text-[#dc2626]">{zipError}</p>}
 
+          <div className="rounded-xl border border-[#ea580c]/30 bg-[#ea580c]/10 px-3.5 py-2 text-[11px] leading-relaxed text-[#5e290c]">
+            <strong className="font-semibold text-[#9a3412]">Sharing on WhatsApp or Telegram?</strong> Always attach{' '}
+            <code className="rounded bg-white/80 px-1 font-mono text-[10px]">{generated.png_filename}</code> as a{' '}
+            <strong>Document / File</strong> (or send <strong>Bundle (.zip)</strong>). Sending as a regular Photo converts PNG → JPEG and erases the hidden app.
+          </div>
+
           <div className="rounded-xl border border-[#e4d8ca] bg-[#faf4eb]/90 px-3.5 py-2.5 text-xs text-[#6c5d58]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[11px]">

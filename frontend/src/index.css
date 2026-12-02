@@ -220,6 +220,49 @@
   animation: pulseBeacon 2.6s ease-in-out infinite;
 }
 
+@keyframes opticalScanBeam {
+  0% {
+    transform: translateY(-20%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(340%);
+    opacity: 0;
+  }
+}
+
+@keyframes scannerIndeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.optical-scan-beam {
+  animation: opticalScanBeam 1.65s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.scanner-bar-track {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 246, 234, 0.08);
+}
+
+.scanner-bar-sweep {
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, #ea580c, #ffb24d, transparent);
+  animation: scannerIndeterminate 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 /* Machined Chamfered Locket & Split-Shutter Optical Blades */
 .blade-shell {
   position: relative;
@@ -376,6 +419,8 @@
   .animate-flow-line,
   .animate-orbit-slow,
   .animate-beacon,
+  .optical-scan-beam,
+  .scanner-bar-sweep,
   .optical-channel,
   .optical-channel::after,
   .btn-slide .btn-label,

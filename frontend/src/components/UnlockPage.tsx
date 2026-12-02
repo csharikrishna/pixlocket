@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import {
+  AlertTriangle,
   Binary,
   CheckCircle2,
   Download,
@@ -15,13 +16,76 @@ import { createSandboxUrlFromHtml, extractPolyglot } from '../api'
 import type { ExtractResponse } from '../types'
 import { arrayBufferToBase64, downloadBlob, fileStem, MAX_IMAGE_BYTES, prettyBytes } from '../utils/binary'
 
+type ScanPhase = 'idle' | 'reading' | 'extracting' | 'sandboxing'
+
+interface UnlockErrorInfo {
+  kind: 'converted_photo' | 'stripped_png' | 'generic'
+  formatLabel?: string
+  title: string
+  message: string
+}
+
+function sniffBytesKind(bytes: Uint8Array): { kind: 'png' | 'html' | 'other_image' | 'unknown'; label?: string } {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return { kind: 'png' }
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { kind: 'other_image', label: 'JPEG' }
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { kind: 'other_image', label: 'WebP' }
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    return { kind: 'other_image', label: 'GIF' }
+  }
+  if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+    return { kind: 'other_image', label: 'HEIC / AVIF' }
+  }
+  const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, 2048)).trimStart().toLowerCase()
+  if (head.startsWith('<!doctype html') || head.startsWith('<html') || head.includes('<!--pl:html:b64-->')) {
+    return { kind: 'html' }
+  }
+  return { kind: 'unknown' }
+}
+
+function tryExtractPolyglotHtml(rawText: string): string {
+  const m = rawText.match(/<!--PL:HTML:B64-->\*\/.*?var b="([A-Za-z0-9+/=]+)";.*?\/\*<!--\/PL:HTML:B64-->/s)
+  if (!m) return rawText
+  const bin = atob(m[1])
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new TextDecoder('utf-8').decode(bytes)
+}
+
 export function UnlockPage() {
   const inputRef = useRef<HTMLInputElement>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const loadingRef = useRef(false)
+  const [scanPhase, setScanPhase] = useState<ScanPhase>('idle')
   const [dragging, setDragging] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [errorInfo, setErrorInfo] = useState<UnlockErrorInfo | null>(null)
   const [result, setResult] = useState<ExtractResponse | null>(null)
   const [sandboxUrl, setSandboxUrl] = useState<string | null>(null)
   const [unlockState, setUnlockState] = useState<'locked' | 'unlocking' | 'unlocked'>('locked')
@@ -48,11 +112,11 @@ export function UnlockPage() {
   }, [])
 
   const unlockFile = async (file: File | undefined | null) => {
-    if (!file) return
+    if (!file || loadingRef.current) return
     setSelectedFile(file)
     setResult(null)
     setSandboxUrl(null)
-    setError(null)
+    setErrorInfo(null)
     setShowChunks(false)
     setUnlockState('locked')
 
@@ -63,21 +127,102 @@ export function UnlockPage() {
     })
 
     if (file.size > MAX_IMAGE_BYTES) {
-      setError('File exceeds the 16 MB limit.')
+      setErrorInfo({
+        kind: 'generic',
+        title: 'File exceeds the 16 MB limit',
+        message: 'Choose a PixLocket file under 16 MB.',
+      })
       return
     }
 
+    loadingRef.current = true
     setLoading(true)
+    setScanPhase('reading')
     try {
-      const b64 = arrayBufferToBase64(await file.arrayBuffer())
+      // Yield one frame so the optical darkroom scanner renders immediately before large buffer encoding
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)))
+      const buffer = await file.arrayBuffer()
+      const bytes = new Uint8Array(buffer)
+      const sniff = sniffBytesKind(bytes)
+
+      if (sniff.kind === 'other_image') {
+        const fmt = sniff.label || 'JPEG'
+        setErrorInfo({
+          kind: 'converted_photo',
+          formatLabel: fmt,
+          title: `Converted to ${fmt} — Hidden app was erased`,
+          message: `Your device saved a ${fmt} copy instead of an original PixLocket PNG. Sending PNGs as a regular Photo on WhatsApp, Instagram, or iMessage converts PNG → ${fmt} and deletes all hidden chunks.`,
+        })
+        return
+      }
+
+      if (sniff.kind === 'html') {
+        setScanPhase('sandboxing')
+        setPhotoPreviewUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev)
+          return null
+        })
+        const rawHtml = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+        const html = tryExtractPolyglotHtml(rawHtml)
+        const url = await createSandboxUrlFromHtml(html)
+        const htmlBytes = new TextEncoder().encode(html).length
+        setResult({
+          html,
+          bytes: htmlBytes,
+          inspect: {
+            width: 0,
+            height: 0,
+            bit_depth: 8,
+            color_type: 6,
+            color_label: 'HTML',
+            file_bytes: bytes.length,
+            chunk_count: 1,
+            has_polyglot_payload: true,
+            is_polyglot_executable: true,
+            embedded_html_bytes: htmlBytes,
+            chunks: [],
+          },
+          audit: { bytes: htmlBytes, script_tags: 0, external_urls: 0, offline_ready: true },
+        })
+        setSandboxUrl(url)
+        return
+      }
+
+      const b64 = arrayBufferToBase64(buffer)
+      setScanPhase('extracting')
       const extracted = await extractPolyglot(b64)
+      setScanPhase('sandboxing')
       const url = await createSandboxUrlFromHtml(extracted.html)
       setResult(extracted)
       setSandboxUrl(url)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No hidden PixLocket page found in this file.')
+      const msg = err instanceof Error ? err.message : 'No hidden PixLocket page found in this file.'
+      const lower = msg.toLowerCase()
+      if (lower.includes('no pixlocket') || lower.includes('no polyglot')) {
+        setErrorInfo({
+          kind: 'stripped_png',
+          formatLabel: 'PNG (no payload)',
+          title: 'Plain PNG — Hidden app was stripped',
+          message: msg,
+        })
+      } else if (lower.includes('jpeg') || lower.includes('webp') || lower.includes('heic') || lower.includes('avif')) {
+        setErrorInfo({
+          kind: 'converted_photo',
+          formatLabel: 'Re-encoded Photo',
+          title: 'Photo was compressed by a messaging app',
+          message: msg,
+        })
+      } else {
+        setErrorInfo({
+          kind: 'generic',
+          title: 'Could not unlock this file',
+          message: msg,
+        })
+      }
     } finally {
+      loadingRef.current = false
       setLoading(false)
+      setScanPhase('idle')
     }
   }
 
@@ -159,7 +304,7 @@ export function UnlockPage() {
     setSelectedFile(null)
     setResult(null)
     setSandboxUrl(null)
-    setError(null)
+    setErrorInfo(null)
     setShowChunks(false)
     setFullscreen(false)
     setUnlockState('locked')
@@ -203,26 +348,29 @@ export function UnlockPage() {
             </a>
           </div>
 
-          {/* Stage 1: Glassmorphic Dropzone */}
+          {/* Stage 1: Glassmorphic Dropzone + Optical Darkroom Scanner */}
           {!result && (
             <div className="mt-8">
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => inputRef.current?.click()}
+                aria-busy={loading}
+                onClick={() => {
+                  if (!loading) inputRef.current?.click()
+                }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
+                  if (!loading && (e.key === 'Enter' || e.key === ' ')) {
                     e.preventDefault()
                     inputRef.current?.click()
                   }
                 }}
                 onDragEnter={(e) => {
                   e.preventDefault()
-                  setDragging(true)
+                  if (!loading) setDragging(true)
                 }}
                 onDragOver={(e) => {
                   e.preventDefault()
-                  setDragging(true)
+                  if (!loading) setDragging(true)
                 }}
                 onDragLeave={(e) => {
                   e.preventDefault()
@@ -233,39 +381,182 @@ export function UnlockPage() {
                   setDragging(false)
                   void unlockFile(e.dataTransfer.files?.[0])
                 }}
-                className={`glass-dark-card group flex min-h-[290px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-12 text-center transition duration-300 ${
-                  dragging
-                    ? 'border-[#f59e0b] bg-[#ea580c]/15 shadow-[0_0_50px_rgba(234,88,12,0.25)]'
-                    : 'border-white/20 hover:border-[#f59e0b]/70'
+                className={`glass-dark-card group relative flex min-h-[296px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed px-6 py-12 text-center transition duration-300 ${
+                  loading
+                    ? 'cursor-wait border-[#ffb24d]/70 bg-[#1a100c]/85 shadow-[0_0_64px_rgba(234,88,12,0.22)]'
+                    : dragging
+                      ? 'cursor-pointer border-[#f59e0b] bg-[#ea580c]/15 shadow-[0_0_50px_rgba(234,88,12,0.25)]'
+                      : 'cursor-pointer border-white/20 hover:border-[#f59e0b]/70'
                 }`}
               >
                 <input
                   ref={inputRef}
                   type="file"
                   className="hidden"
-                  onChange={(e) => void unlockFile(e.target.files?.[0])}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.currentTarget.value = ''
+                    void unlockFile(f)
+                  }}
                 />
-                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-[#f59e0b]/35 bg-[#ea580c]/15 text-[#ffb24d] transition group-hover:scale-105 group-hover:bg-[#ea580c]/25">
-                  <Upload className="h-6 w-6" />
-                </div>
-                <h2 className="font-display text-2xl font-bold tracking-tight text-white">
-                  {loading
-                    ? 'Reading PNG chunks…'
-                    : selectedFile
-                      ? `Loading ${selectedFile.name}…`
-                      : 'Drop your photo here to unlock'}
-                </h2>
-                <p className="mt-2 max-w-md text-xs leading-relaxed text-[#cbb6a6]">
-                  Accepts any <code>.png</code>, <code>.html.png</code>, or renamed PixLocket file.
-                </p>
-                <span className="mt-5 inline-flex items-center rounded-full bg-gradient-to-r from-[#ea580c] to-[#f59e0b] px-6 py-2.5 text-xs font-semibold text-white shadow-lg shadow-[#ea580c]/30">
-                  Choose Photo File
-                </span>
+
+                {loading ? (
+                  <>
+                    {/* Dimmed photo darkroom wash + animated optical laser scanline */}
+                    {photoPreviewUrl && (
+                      <img
+                        src={photoPreviewUrl}
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover opacity-15 blur-md"
+                      />
+                    )}
+                    <div
+                      aria-hidden="true"
+                      className="optical-scan-beam pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-transparent via-[#ffb24d]/25 to-transparent"
+                    >
+                      <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#ffb24d] to-transparent shadow-[0_0_18px_#f59e0b]" />
+                    </div>
+
+                    {/* Rotating Optical Reticle Around Uploaded Thumbnail */}
+                    <div className="relative z-10 mb-5 flex h-20 w-20 items-center justify-center">
+                      <svg
+                        viewBox="0 0 80 80"
+                        className="animate-orbit-slow absolute inset-0 h-full w-full text-[#ffb24d]"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="40"
+                          cy="40"
+                          r="37"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeDasharray="10 6 3 6"
+                          opacity="0.7"
+                        />
+                      </svg>
+                      <div className="chamfer-sm relative h-14 w-14 overflow-hidden border border-[#ffb24d]/60 bg-[#0d0a0c]">
+                        {photoPreviewUrl ? (
+                          <img src={photoPreviewUrl} alt="" className="h-full w-full object-cover opacity-80" />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-[#ffb24d]">
+                            <KeyRound className="h-5 w-5 animate-pulse" />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="relative z-10 w-full max-w-md space-y-3">
+                      <p className="font-mono text-[11px] font-semibold tracking-[0.16em] text-[#ffb24d]">
+                        {scanPhase === 'reading'
+                          ? '01 // READING BINARY BUFFER'
+                          : scanPhase === 'extracting'
+                            ? '02 // VERIFYING PNG iTXt + CRC32'
+                            : '03 // SEALING SANDBOX THEATER'}
+                      </p>
+                      <h2 className="font-display truncate text-xl font-bold tracking-tight text-white">
+                        {selectedFile?.name || 'Scanning PixLocket photo…'}
+                      </h2>
+
+                      {/* Shimmer Indeterminate Bar */}
+                      <div className="scanner-bar-track mx-auto h-1.5 w-64 rounded-full">
+                        <div className="scanner-bar-sweep rounded-full" />
+                      </div>
+
+                      {/* 3-Step Optical Telemetry Pills */}
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1 font-mono text-[10px]">
+                        {[
+                          { id: 'reading', label: 'BUFFER' },
+                          { id: 'extracting', label: 'CRC32 + iTXt' },
+                          { id: 'sandboxing', label: 'SANDBOX' },
+                        ].map((step, idx) => {
+                          const order = ['reading', 'extracting', 'sandboxing']
+                          const activeIdx = order.indexOf(scanPhase)
+                          const done = activeIdx > idx
+                          const current = activeIdx === idx
+                          return (
+                            <span
+                              key={step.id}
+                              className={`inline-flex items-center gap-1.5 border px-2.5 py-1 ${
+                                current
+                                  ? 'border-[#ffb24d]/70 bg-[#ea580c]/25 text-[#fff6ea]'
+                                  : done
+                                    ? 'border-[#4ade80]/40 bg-[#22c55e]/15 text-[#86efac]'
+                                    : 'border-white/10 bg-black/30 text-white/40'
+                              }`}
+                            >
+                              <span>{done ? '✓' : `0${idx + 1}`}</span>
+                              <span>{step.label}</span>
+                            </span>
+                          )
+                        })}
+                        {selectedFile && (
+                          <span className="border border-white/10 bg-black/40 px-2 py-1 text-[#cbb6a6]">
+                            {prettyBytes(selectedFile.size)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-[#f59e0b]/35 bg-[#ea580c]/15 text-[#ffb24d] transition group-hover:scale-105 group-hover:bg-[#ea580c]/25">
+                      <Upload className="h-6 w-6" />
+                    </div>
+                    <h2 className="font-display text-2xl font-bold tracking-tight text-white">
+                      Drop your photo here to unlock
+                    </h2>
+                    <p className="mt-2 max-w-md text-xs leading-relaxed text-[#cbb6a6]">
+                      Accepts any <code>.png</code>, <code>.html.png</code>, or renamed PixLocket file.
+                    </p>
+                    <span className="mt-5 inline-flex items-center rounded-full bg-gradient-to-r from-[#ea580c] to-[#f59e0b] px-6 py-2.5 text-xs font-semibold text-white shadow-lg shadow-[#ea580c]/30">
+                      Choose Photo File
+                    </span>
+                  </>
+                )}
               </div>
 
-              {error && (
-                <div className="mt-4 rounded-xl border border-[#ef4444]/40 bg-[#2a1215]/80 px-4 py-3 font-mono text-xs text-[#fca5a5] backdrop-blur">
-                  {error}
+              {errorInfo && (
+                <div className="mt-4 rounded-2xl border border-[#f59e0b]/40 bg-[#1a1114]/90 p-5 text-left backdrop-blur">
+                  <div className="flex flex-wrap items-start gap-4">
+                    {photoPreviewUrl && (
+                      <img
+                        src={photoPreviewUrl}
+                        alt={selectedFile?.name || 'Uploaded image'}
+                        className="h-14 w-14 shrink-0 rounded-xl border border-white/15 object-cover"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f59e0b]/40 bg-[#ea580c]/20 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#ffb24d]">
+                          <AlertTriangle className="h-3 w-3" />
+                          {errorInfo.formatLabel || 'ERROR'}
+                        </span>
+                        <h3 className="text-sm font-bold text-white">{errorInfo.title}</h3>
+                      </div>
+                      <p className="text-xs leading-relaxed text-[#ecd8c6]">{errorInfo.message}</p>
+
+                      {errorInfo.kind !== 'generic' && (
+                        <div className="mt-3 rounded-xl border border-white/10 bg-[#0d0a0c]/85 p-3.5 text-xs text-[#cbb6a6]">
+                          <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#ffb24d]">
+                            How to send &amp; save without losing the hidden app
+                          </div>
+                          <ul className="mt-2 space-y-1.5 leading-relaxed">
+                            <li>
+                              <strong className="text-[#fff6ea]">WhatsApp / Telegram:</strong> Send using{' '}
+                              <strong className="text-[#ffb24d]">Attach 📎 → Document / File</strong> (never <em>Gallery / Photo</em>), or send the{' '}
+                              <code className="rounded bg-white/10 px-1">.zip</code> bundle.
+                            </li>
+                            <li>
+                              <strong className="text-[#fff6ea]">On mobile:</strong> Save the received Document to{' '}
+                              <strong className="text-[#ffb24d]">Files</strong> instead of Gallery compression, then drop that file right here.
+                            </li>
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

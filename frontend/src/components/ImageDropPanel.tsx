@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Image as ImageIcon, Upload } from 'lucide-react'
+import { Image as ImageIcon, Loader2, Upload } from 'lucide-react'
 import { MAX_IMAGE_BYTES, MAX_PIXELS, prettyBytes } from '../utils/binary'
 
 interface ImageDropPanelProps {
@@ -27,9 +27,10 @@ export function ImageDropPanel({
 }: ImageDropPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  const [decoding, setDecoding] = useState(false)
 
   const handleFile = async (file: File | undefined | null) => {
-    if (!file) return
+    if (!file || decoding) return
     onError(null)
     if (!file.type.startsWith('image/')) {
       onError('Choose a PNG, JPG, or WebP image.')
@@ -39,7 +40,9 @@ export function ImageDropPanel({
       onError('Image exceeds the 16 MB limit.')
       return
     }
+    setDecoding(true)
     try {
+      await new Promise((r) => window.requestAnimationFrame(() => r(undefined)))
       const bitmap = await createImageBitmap(file)
       const pixels = bitmap.width * bitmap.height
       bitmap.close()
@@ -50,6 +53,8 @@ export function ImageDropPanel({
       onSelectFile(file)
     } catch {
       onError('The browser could not decode this image.')
+    } finally {
+      setDecoding(false)
     }
   }
 
@@ -103,13 +108,23 @@ export function ImageDropPanel({
           type="file"
           accept="image/png,image/jpeg,image/webp"
           className="hidden"
-          onChange={(e) => void handleFile(e.target.files?.[0])}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.currentTarget.value = ''
+            void handleFile(f)
+          }}
         />
         <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-[#171214]/5 text-[#171214] transition group-hover:bg-[#ea580c]/15 group-hover:text-[#ea580c]">
-          {selectedFile ? <ImageIcon className="h-4 w-4 text-[#ea580c]" /> : <Upload className="h-4 w-4" />}
+          {decoding ? (
+            <Loader2 className="h-4 w-4 animate-spin text-[#ea580c]" />
+          ) : selectedFile ? (
+            <ImageIcon className="h-4 w-4 text-[#ea580c]" />
+          ) : (
+            <Upload className="h-4 w-4" />
+          )}
         </div>
         <p className="text-sm font-semibold text-[#171214]">
-          {selectedFile ? selectedFile.name : 'Drop a cover image or click to browse'}
+          {decoding ? 'Decoding image frames…' : selectedFile ? selectedFile.name : 'Drop a cover image or click to browse'}
         </p>
         <p className="mt-1 font-mono text-[11px] text-[#6c5d58]">
           {selectedFile

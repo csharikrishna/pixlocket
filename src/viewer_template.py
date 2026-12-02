@@ -133,11 +133,31 @@ _VIEWER_HTML = r"""<!doctype html>
   const heading = document.getElementById('heading');
   let pendingHtml = null;
 
+  function detectNonPngFormat(bytes) {
+    if (bytes.length >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'JPEG';
+    if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'WebP';
+    if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return 'HEIC/AVIF';
+    if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return 'GIF';
+    return null;
+  }
+
   function extractFromPngBytes(buffer) {
     const bytes = new Uint8Array(buffer);
     const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-    for (let i = 0; i < 8; i++) {
-      if (bytes[i] !== sig[i]) throw new Error('Not a valid PNG image.');
+    let isPng = bytes.length >= 8;
+    for (let i = 0; i < 8 && isPng; i++) {
+      if (bytes[i] !== sig[i]) isPng = false;
+    }
+    if (!isPng) {
+      const fmt = detectNonPngFormat(bytes);
+      if (fmt) {
+        throw new Error(
+          'This file is a ' + fmt + ' image, not a PixLocket PNG. ' +
+          'Messaging apps like WhatsApp convert normal Photo uploads to ' + fmt + ' and erase the hidden app. ' +
+          'Ask the sender to attach the .png as a Document / File (not Gallery/Photo) or send the .zip bundle.'
+        );
+      }
+      throw new Error('Not a valid PNG image: PNG signature is missing.');
     }
     const view = new DataView(buffer);
     let offset = 8;
@@ -175,7 +195,9 @@ _VIEWER_HTML = r"""<!doctype html>
       offset = dataEnd + 4;
       if (type === 'IEND') break;
     }
-    throw new Error('No PixLocket hidden page found in this PNG.');
+    throw new Error(
+      'No PixLocket hidden page found in this PNG. If shared via messaging compression or re-saved, metadata chunks were stripped—ask the sender to send as a Document / File or .zip.'
+    );
   }
 
   async function openFile(file) {

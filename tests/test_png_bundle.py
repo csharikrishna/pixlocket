@@ -73,6 +73,16 @@ class PNGBundleTests(unittest.TestCase):
         with self.assertRaises(PNGError):
             validate_png(b"not a png")
 
+    def test_whatsapp_converted_jpeg_and_stripped_png_diagnostics(self):
+        with self.assertRaises(PNGError) as jpg_ctx:
+            extract_html_source(b"\xff\xd8\xff\xe0\x00\x10JFIF\x00")
+        self.assertIn("JPEG", str(jpg_ctx.exception))
+        self.assertIn("Document", str(jpg_ctx.exception))
+
+        with self.assertRaises(PNGError) as stripped_ctx:
+            extract_html_source(self.png)
+        self.assertIn("Document", str(stripped_ctx.exception))
+
 
 class CodebaseBundlerTests(unittest.TestCase):
     def test_bundles_multifile_zip_with_common_root(self):
