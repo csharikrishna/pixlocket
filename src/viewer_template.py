@@ -95,12 +95,12 @@ _VIEWER_HTML = r"""<!doctype html>
   <main class="card">
     <span class="badge">PixLocket Offline Unlocker</span>
     <h1 id="heading">Drop the photo to unlock</h1>
-    <p id="subtext">No renaming needed. Drop any PixLocket <strong>.png</strong> or <strong>.html.png</strong> file here to turn the key and reveal the interactive page inside — 100% offline.</p>
+    <p id="subtext">No renaming needed. Drop any PixLocket <strong>.png</strong>, <strong>.html.png</strong>, <strong>.jpg</strong>, or <strong>.webp</strong> file here to reveal the interactive page inside — 100% offline.</p>
     <label class="drop" id="drop">
       <input id="fileInput" type="file" hidden />
       <div>
         <strong>Choose or drop a PixLocket photo</strong>
-        <span>Accepts .png, .html.png, or any renamed PixLocket image</span>
+        <span>Accepts .png, .html.png, .jpg, .webp, or .html PixLocket files</span>
         <div><span class="pill">Browse Photo File</span></div>
       </div>
     </label>
@@ -133,6 +133,8 @@ _VIEWER_HTML = r"""<!doctype html>
   const heading = document.getElementById('heading');
   let pendingHtml = null;
 
+  const dec = new TextDecoder('utf-8');
+
   function detectNonPngFormat(bytes) {
     if (bytes.length >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'JPEG';
     if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'WebP';
@@ -141,7 +143,135 @@ _VIEWER_HTML = r"""<!doctype html>
     return null;
   }
 
-  function extractFromPngBytes(buffer) {
+  function decodeMarkerText(text) {
+    const m = text.match(/<!--PL:HTML:B64-->\*\/.*?var b="([A-Za-z0-9+/=]+)";.*?\/\*<!--\/PL:HTML:B64-->/s);
+    if (m) {
+      const bin = atob(m[1]);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return dec.decode(u);
+    }
+    for (const prefix of ['PixLocket HTML:', 'PolyglotLab HTML:']) {
+      const idx = text.indexOf(prefix);
+      if (idx >= 0) {
+        const candidate = text.slice(idx + prefix.length).trim();
+        if (candidate) return candidate;
+      }
+    }
+    return null;
+  }
+
+  async function inflateZlibBytes(compressed) {
+    if (typeof DecompressionStream !== 'function') {
+      throw new Error('This browser lacks DecompressionStream support for compressed containers. Use /unlock instead.');
+    }
+    const ds = new DecompressionStream('deflate');
+    const writer = ds.writable.getWriter();
+    writer.write(compressed);
+    writer.close();
+    const out = await new Response(ds.readable).arrayBuffer();
+    return dec.decode(new Uint8Array(out));
+  }
+
+  async function extractFromJpegBytes(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let pos = 2;
+    const plktzParts = new Map();
+    let plktzTotal = 0;
+    const candidates = [];
+
+    while (pos + 2 <= bytes.length) {
+      if (bytes[pos] !== 0xFF) break;
+      while (pos < bytes.length && bytes[pos] === 0xFF) pos++;
+      if (pos >= bytes.length) break;
+      const marker = bytes[pos++];
+      if (marker === 0xD9) {
+        if (pos < bytes.length) candidates.push(bytes.subarray(pos));
+        break;
+      }
+      if (marker === 0x00 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+      if (pos + 2 > bytes.length) break;
+      const segLen = view.getUint16(pos, false);
+      if (segLen < 2 || pos + segLen > bytes.length) break;
+      const segData = bytes.subarray(pos + 2, pos + segLen);
+      if (
+        marker === 0xEF &&
+        segData.length >= 9 &&
+        segData[0] === 0x50 && segData[1] === 0x4C && segData[2] === 0x4B && segData[3] === 0x54 && segData[4] === 0x5A
+      ) {
+        const segView = new DataView(segData.buffer, segData.byteOffset, segData.byteLength);
+        const idx = segView.getUint16(5, false);
+        const total = segView.getUint16(7, false);
+        plktzParts.set(idx, segData.subarray(9));
+        plktzTotal = Math.max(plktzTotal, total);
+      } else if (marker === 0xFE || (marker >= 0xE0 && marker <= 0xEF)) {
+        candidates.push(segData);
+      }
+      if (marker === 0xDA) {
+        for (let k = pos + segLen; k + 1 < bytes.length; k++) {
+          if (bytes[k] === 0xFF && bytes[k + 1] === 0xD9) {
+            if (k + 2 < bytes.length) candidates.push(bytes.subarray(k + 2));
+            break;
+          }
+        }
+        break;
+      }
+      pos += segLen;
+    }
+
+    if (plktzTotal > 0 && plktzParts.size === plktzTotal) {
+      let totalLen = 0;
+      for (let i = 0; i < plktzTotal; i++) totalLen += plktzParts.get(i).length;
+      const combined = new Uint8Array(totalLen);
+      let cursor = 0;
+      for (let i = 0; i < plktzTotal; i++) {
+        const chunk = plktzParts.get(i);
+        combined.set(chunk, cursor);
+        cursor += chunk.length;
+      }
+      return await inflateZlibBytes(combined);
+    }
+
+    for (const blob of candidates) {
+      const hit = decodeMarkerText(dec.decode(blob));
+      if (hit) return hit;
+    }
+    throw new Error(
+      'This file is a JPEG image with no hidden PixLocket payload inside. ' +
+      'Messaging apps like WhatsApp convert normal Photo uploads to JPEG and erase the hidden app. ' +
+      'Ask the sender to attach the .png or .zip as a Document / File (not Gallery/Photo).'
+    );
+  }
+
+  async function extractFromWebpBytes(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let pos = 12;
+    while (pos + 8 <= bytes.length) {
+      const fourcc = String.fromCharCode(bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3]);
+      const chunkLen = view.getUint32(pos + 4, true);
+      const dataStart = pos + 8;
+      const dataEnd = Math.min(bytes.length, dataStart + chunkLen);
+      const payload = bytes.subarray(dataStart, dataEnd);
+      if (
+        fourcc === 'PLKT' &&
+        payload.length >= 5 &&
+        payload[0] === 0x50 && payload[1] === 0x4C && payload[2] === 0x4B && payload[3] === 0x54 && payload[4] === 0x5A
+      ) {
+        return await inflateZlibBytes(payload.subarray(5));
+      }
+      if (fourcc !== 'VP8 ' && fourcc !== 'VP8L' && fourcc !== 'VP8X') {
+        const hit = decodeMarkerText(dec.decode(payload));
+        if (hit) return hit;
+      }
+      pos = dataStart + chunkLen + (chunkLen & 1);
+    }
+    throw new Error(
+      'This WebP image contains no PixLocket payload. ' +
+      'Ask the sender to share the original .png, .webp, or .zip as a Document / File.'
+    );
+  }
+
+  async function extractFromAnyBytes(buffer) {
     const bytes = new Uint8Array(buffer);
     const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     let isPng = bytes.length >= 8;
@@ -150,18 +280,24 @@ _VIEWER_HTML = r"""<!doctype html>
     }
     if (!isPng) {
       const fmt = detectNonPngFormat(bytes);
+      if (fmt === 'JPEG') return await extractFromJpegBytes(bytes);
+      if (fmt === 'WebP') return await extractFromWebpBytes(bytes);
       if (fmt) {
         throw new Error(
-          'This file is a ' + fmt + ' image, not a PixLocket PNG. ' +
-          'Messaging apps like WhatsApp convert normal Photo uploads to ' + fmt + ' and erase the hidden app. ' +
-          'Ask the sender to attach the .png as a Document / File (not Gallery/Photo) or send the .zip bundle.'
+          'This file is a ' + fmt + ' image with no PixLocket payload inside. ' +
+          'Ask the sender to attach the original .png or .zip as a Document / File.'
         );
       }
-      throw new Error('Not a valid PNG image: PNG signature is missing.');
+      const head = dec.decode(bytes.subarray(0, 4096)).trimStart().toLowerCase();
+      if (head.startsWith('<!doctype html') || head.startsWith('<html') || head.includes('<!--pl:html:b64-->')) {
+        const full = dec.decode(bytes);
+        return decodeMarkerText(full) || full;
+      }
+      throw new Error('Not a valid PixLocket PNG, JPEG, WebP, or HTML file.');
     }
+
     const view = new DataView(buffer);
     let offset = 8;
-    const dec = new TextDecoder('utf-8');
     while (offset + 12 <= bytes.length) {
       const len = view.getUint32(offset, false);
       const type = String.fromCharCode(bytes[offset+4], bytes[offset+5], bytes[offset+6], bytes[offset+7]);
@@ -181,14 +317,7 @@ _VIEWER_HTML = r"""<!doctype html>
             const nul3 = chunk.indexOf(0, p);
             if (nul3 < 0) throw new Error('Malformed iTXt header.');
             const rawText = dec.decode(chunk.subarray(nul3 + 1));
-            const m = rawText.match(/<!--PL:HTML:B64-->\*\/.*?var b="([A-Za-z0-9+/=]+)";.*?\/\*<!--\/PL:HTML:B64-->/s);
-            if (m) {
-              const bin = atob(m[1]);
-              const u = new Uint8Array(bin.length);
-              for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-              return dec.decode(u);
-            }
-            return rawText;
+            return decodeMarkerText(rawText) || rawText;
           }
         }
       }
@@ -204,7 +333,7 @@ _VIEWER_HTML = r"""<!doctype html>
     if (!file) return;
     errEl.textContent = '';
     try {
-      pendingHtml = extractFromPngBytes(await file.arrayBuffer());
+      pendingHtml = await extractFromAnyBytes(await file.arrayBuffer());
       const url = URL.createObjectURL(file);
       imgLeft.src = url;
       imgRight.src = url;
@@ -212,7 +341,7 @@ _VIEWER_HTML = r"""<!doctype html>
       shutterWrap.classList.add('ready');
       heading.textContent = 'Locket Verified: ' + file.name;
     } catch (e) {
-      errEl.textContent = e && e.message ? e.message : 'Could not unlock this PNG.';
+      errEl.textContent = e && e.message ? e.message : 'Could not unlock this file.';
     }
   }
 

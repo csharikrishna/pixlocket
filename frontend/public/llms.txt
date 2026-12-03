@@ -5,8 +5,8 @@
 PixLocket inserts an uncompressed PNG `iTXt` chunk (`PixLocket HTML`) immediately after `IHDR` containing a self-contained HTML5 bootloader (`document.open()/write()/close()`) followed by `<div hidden style="display:none"><plaintext>`. Every image viewer decodes the untouched `IDAT` pixels cleanly, while any browser—or PixLocket's `/unlock` theater and offline `PixLocket_Viewer.html`—unlocks the living interactive page inside.
 
 ## Two Core Paths
-- **Path 1 — Locking (`/` or `/lock`)**: Pair any cover photo (PNG/JPG/WebP up to 24 MP) with one of 10 zero-dependency animated templates, custom HTML, or an entire ZIP/folder web codebase inlined purely in memory.
-- **Path 2 — Unlocking (`/unlock` or `/extract`)**: Drop, browse, or paste (`Ctrl+V`) any PixLocket `.png` (even if Windows Explorer renamed it `.html.png`), turn the rotary key dial to open the fluted shutters seamlessly, or unlock offline via `PixLocket_Viewer.html` or `ren photo.png photo.html`.
+- **Path 1 — Locking (`/` or `/lock`)**: Pair any cover photo (PNG/JPG/WebP/GIF/AVIF up to 24 MP) with one of 10 zero-dependency animated templates, custom HTML, a web codebase, or any arbitrary `.zip` Archive Vault, and export cleanly to `.png` (true dual-nature polyglot), `.jpg` (`PLKTZ`), or `.webp` (`PLKT`).
+- **Path 2 — Unlocking (`/unlock` or `/extract`)**: Drop, browse, or paste (`Ctrl+V`) any PixLocket `.png`, `.html.png`, `.jpg`, `.webp`, `.zip`, or `.html` file, scan & verify chunks, open the fluted shutters seamlessly, or unlock offline via `PixLocket_Viewer.html` or `ren photo.png photo.html`.
 
 ## Key Endpoints & Resources
 - [Studio UI (Locking)](/): WebGL fluted-glass optical hero, binary dissection explorer, cover normalizer, payload bundler, and dual `.PNG`/`.HTML`/chunk inspector.

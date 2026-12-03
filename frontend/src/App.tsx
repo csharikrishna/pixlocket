@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { Menu, X } from 'lucide-react'
@@ -15,11 +15,14 @@ import {
 import { BinaryDissectionBand } from './components/BinaryDissectionBand'
 import { DualPreviewLab } from './components/DualPreviewLab'
 import { ImageDropPanel } from './components/ImageDropPanel'
-import { LearnPage } from './components/LearnPage'
 import { PayloadPanel } from './components/PayloadPanel'
-import { TemplateGallery } from './components/TemplateGallery'
-import { UnlockPage } from './components/UnlockPage'
 import { WebGLDarkroomHero } from './components/WebGLDarkroomHero'
+
+const LearnPage = lazy(() => import('./components/LearnPage').then((m) => ({ default: m.LearnPage })))
+const TemplateGallery = lazy(() =>
+  import('./components/TemplateGallery').then((m) => ({ default: m.TemplateGallery }))
+)
+const UnlockPage = lazy(() => import('./components/UnlockPage').then((m) => ({ default: m.UnlockPage })))
 import type {
   GenerateResponse,
   InspectReport,
@@ -501,24 +504,32 @@ export default function App() {
           </>
         )}
 
-        {page === 'templates' && (
-          <TemplateGallery
-            templates={templates}
-            onUseTemplate={(tplId, customValues) => {
-              setSelectedTemplateId(tplId)
-              setTemplateValuesById((prev) => ({
-                ...prev,
-                [tplId]: { ...(prev[tplId] ?? {}), ...customValues },
-              }))
-              setMode('template')
-              navigate('studio')
-            }}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="dusk-dark-stage flex min-h-[60vh] items-center justify-center px-5 font-mono text-xs text-[#cbb6a6]">
+              Loading PixLocket view…
+            </div>
+          }
+        >
+          {page === 'templates' && (
+            <TemplateGallery
+              templates={templates}
+              onUseTemplate={(tplId, customValues) => {
+                setSelectedTemplateId(tplId)
+                setTemplateValuesById((prev) => ({
+                  ...prev,
+                  [tplId]: { ...(prev[tplId] ?? {}), ...customValues },
+                }))
+                setMode('template')
+                navigate('studio')
+              }}
+            />
+          )}
 
-        {page === 'learn' && <LearnPage />}
+          {page === 'learn' && <LearnPage />}
 
-        {page === 'extract' && <UnlockPage />}
+          {page === 'extract' && <UnlockPage />}
+        </Suspense>
       </main>
 
       {/* Warm Dusk Glass Editorial Footer */}

@@ -4,27 +4,27 @@
 
 # PixLocket — Dual-Nature PNG Studio
 
-> **Live Studio:** <https://pixlocket.vercel.app>  
+> **Live Studio:** <https://pixlocket.vercel.app> · **GitHub:** <https://github.com/csharikrishna/pixlocket>  
 > **Lock Path:** <https://pixlocket.vercel.app/lock> · **Unlock Path:** <https://pixlocket.vercel.app/unlock> · **Offline Viewer:** <https://pixlocket.vercel.app/api/offline-viewer>
 
-A local-first studio built around **two clean paths** — **Locking** interactive HTML5 web experiences inside ordinary `.png` photographs, and **Unlocking** any PixLocket photo effortlessly across desktop or mobile.
+A local-first studio built around **two clean paths** — **Locking** interactive HTML5 experiences or arbitrary `.zip` file vaults inside `.png`, `.jpg`, or `.webp` photographs, and **Unlocking** any PixLocket file effortlessly across desktop or mobile.
 
-The output stays a valid, crisp PNG image in every photo gallery — and unfolds into a living interactive page when unlocked.
+The output stays a valid, crisp photograph in every image gallery — and unfolds into a living interactive page or downloadable File Vault when unlocked.
 
 ---
 
 ## Two Core Paths
 
 ### Path 1 — Locking (`/` or `/lock`)
-Turn any photo into a dual-nature PNG polyglot in three steps inside **Lock Studio**:
-1. **Cover Image**: Drop a `.png`, `.jpg`, or `.webp` photo (normalized locally via Canvas, capped at 24 MP / 16 MB).
-2. **Hidden Payload**: Choose one of **10 zero-dependency animated customizable templates**, upload custom `.html`, or bundle an entire multi-file codebase (`.zip` or project folder — CSS, JS, ES modules, images, fonts, and JSON inlined in memory).
-3. **Dual-Nature Pack & Inspection**: Inspect `As .PNG`, simulate `As .HTML`, audit binary chunks (`IHDR`, `iTXt`, `IDAT`, `IEND`), and download the `.png`, `.html`, or full `.zip` bundle (including `PixLocket_Viewer.html`).
+Turn any photo into a locked PixLocket artifact in three steps inside **Lock Studio**:
+1. **Cover Image**: Drop any browser-supported image (`.png`, `.jpg`, `.webp`, `.gif`, `.avif`, capped at 24 MP / 16 MB).
+2. **Hidden Payload**: Choose one of **10 zero-dependency animated customizable templates**, upload custom `.html`, or upload **any `.zip` archive or project folder** (websites with `index.html` bundle inline; arbitrary non-HTML `.zip` archives/files pack automatically into a self-contained **Archive Vault**).
+3. **Output Format & Dual Inspection**: Choose **`PNG (.png)`** (true dual-nature polyglot renamable to `.html`), **`JPEG (.jpg)`** (`PLKTZ` `APP15` chunks), or **`WebP (.webp)`** (RIFF `PLKT` chunk). Preview visually, test the hidden payload live, inspect chunks, or export a `.zip` bundle (with `PixLocket_Viewer.html`).
 
 ### Path 2 — Unlocking (`/unlock` or `/extract`)
-Zero-renaming and polyglot ways to open any locked PixLocket image (even if Windows renamed `photo.png` to `photo.html.png`):
-- **Web Unlocker (`/unlock`)**: Drag, browse, or paste (`Ctrl+V`) any PixLocket photo onto `/unlock` to verify CRC32 checksums, turn the optical key dial, part the fluted photo shutters seamlessly without flicker, inspect PNG chunks, export clean `.html`, or launch fullscreen.
-- **Standalone Offline Unlocker (`PixLocket_Viewer.html`)**: Included in every bundle ZIP or downloadable at `/api/offline-viewer`. Runs 100% offline in any browser with the matching split-shutter key animation and zero renaming required.
+Zero-renaming multi-format unlocker for locked `.png`, `.html.png`, `.jpg`/`.jpeg`, `.webp`, `.gif`, `.zip` bundles, or `.html` files:
+- **Web Unlocker (`/unlock`)**: Drag, browse, or paste (`Ctrl+V`) any PixLocket file onto `/unlock` to launch the optical darkroom scanner, verify chunks, turn the key dial, part the fluted shutters seamlessly, inspect binary chunks, save `.html` or hidden `.zip` vaults, or launch fullscreen. If messaging compression (like WhatsApp standard Photo mode) stripped metadata chunks, `/unlock` diagnoses why and shows exact Document-send recovery steps.
+- **Standalone Offline Unlocker (`PixLocket_Viewer.html`)**: Included in every bundle ZIP or downloadable at `/api/offline-viewer`. Runs 100% offline in any browser across `.png`, `.html.png`, `.jpg` (`PLKTZ`), `.webp` (`PLKT`), and `.html` files with matching shutter choreography.
 - **Terminal Rename (`ren` / `mv` — Reliable `.png` -> `.html`)**:
   File Explorer renaming often hides or re-appends `.png`. Instead, open a terminal inside the file's folder (on Windows, click the Explorer address bar `Alt+D`, type `cmd`, and press Enter) and run:
   - **Windows CMD / PowerShell**:

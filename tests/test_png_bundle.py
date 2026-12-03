@@ -271,7 +271,7 @@ class FastAPIEndpointTests(unittest.TestCase):
 
         viewer_res = self.client.get("/api/offline-viewer")
         self.assertEqual(viewer_res.status_code, 200)
-        self.assertIn("extractFromPngBytes", viewer_res.text)
+        self.assertIn("extractFromAnyBytes", viewer_res.text)
 
     def test_generate_multifile_bundle(self):
         gen = self.client.post(
@@ -332,6 +332,11 @@ class FastAPIEndpointTests(unittest.TestCase):
 
         health_res = self.client.get("/api/health")
         self.assertEqual(health_res.headers.get("X-Robots-Tag"), "noindex, nofollow")
+
+        viewer_html = self.client.get("/api/offline-viewer").text
+        self.assertIn("DecompressionStream", viewer_html)
+        self.assertIn("extractFromJpegBytes", viewer_html)
+        self.assertIn("extractFromWebpBytes", viewer_html)
 
 
 if __name__ == "__main__":

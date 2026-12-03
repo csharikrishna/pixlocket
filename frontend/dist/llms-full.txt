@@ -6,7 +6,7 @@ PixLocket is a local-first full-stack web studio and Python toolkit that embeds 
 ## Two Core Workflows
 
 ### 1. Locking (`/` or `/lock`)
-- **Cover Image Normalization**: Client Canvas converts PNG, JPG, or WebP images cleanly to PNG (max 16 MB, max 24 megapixels).
+- **Cross-Format Cover & Output Conversion**: Client Canvas normalizes any browser-decodable cover image (PNG, JPG, WebP, GIF, AVIF up to 16 MB / 24 MP) and lets users export locked `.png` (true dual-nature polyglot), `.jpg` (`PLKTZ` `APP15` segments), or `.webp` (`PLKT` RIFF chunk).
 - **10 Built-in Escaped Templates (`src/templates.py`)**:
   1. `love-letter` — Eternal Bloom (interactive envelope, rose petals, fireworks)
   2. `vinyl-mixtape` — Midnight Vinyl (rotating vinyl record player + Web Audio synth)
@@ -18,14 +18,13 @@ PixLocket is a local-first full-stack web studio and Python toolkit that embeds 
   8. `cipher-vault` — Cipher Vault (Matrix glyph rain + encrypted dossier)
   9. `keepsake-reel` — Starlit Keepsake (3D-tilt card deck over starfield)
   10. `studio-card` — Obsidian Card (pointer-reactive particle mesh bio card)
-- **Custom HTML & Multi-File Codebase Bundler (`src/codebase_bundler.py`)**:
-  - Single `.html` upload (up to 8 MB) OR `.zip` archive / project directory upload.
-  - Strictly in-memory (`io.BytesIO`), rejecting `..` Zip-Slip traversal, absolute paths, drive prefixes, and Unix symlinks.
-  - Enforces max 250 files, max 12 MB unpacked size; inlines local stylesheets (`url(...)`), scripts, ES module import maps, images, fonts, and JSON.
+- **Custom HTML, Web Codebase & Archive Vault Bundler (`src/codebase_bundler.py`)**:
+  - Single `.html` upload (up to 8 MB), web codebase `.zip`/folder, OR any arbitrary non-HTML `.zip`/folder packed automatically into a self-contained interactive **Archive Vault** (`__pixlocket_vault.html`) with inline previews and individual/ZIP downloads.
+  - Strictly in-memory (`io.BytesIO`), rejecting `..` Zip-Slip traversal, absolute paths, drive prefixes, and Unix symlinks (max 250 files, max 12 MB unpacked).
 
 ### 2. Unlocking (`/unlock`, `/extract`, CLI, or `PixLocket_Viewer.html`)
-- Accepts `.png`, `.html.png`, or any renamed PixLocket PNG by inspecting raw PNG signature + CRC32 chunks rather than trusting the filename extension.
-- Standalone offline HTML unlocker (`PixLocket_Viewer.html` via `GET /api/offline-viewer` and inside every bundle ZIP) extracts and launches embedded HTML offline in any browser.
+- Multi-format extraction across `.png`, `.html.png`, `.jpg`/`.jpeg` (`PLKTZ` / `COM` / XMP), `.webp` (`PLKT`), `.gif`, `.zip` bundles/vaults, and `.html` files, with clear diagnostics if messaging-app Photo compression stripped chunks.
+- Standalone offline HTML unlocker (`PixLocket_Viewer.html` via `GET /api/offline-viewer` and inside every bundle ZIP) extracts `.png`, `.jpg`, `.webp`, and `.html` offline in any browser via `DataView` and `DecompressionStream('deflate')`.
 - Terminal rename commands:
   - Windows CMD/PowerShell: `ren filename.png filename.html` (or `ren *.html.png *.html`)
   - macOS/Linux: `mv filename.png filename.html`
@@ -35,10 +34,10 @@ PixLocket is a local-first full-stack web studio and Python toolkit that embeds 
 - `GET /api/templates` -> All 10 template specs and customizable field schemas
 - `POST /api/templates/preview` -> Render sanitized template HTML
 - `POST /api/inspect` -> Parse PNG structure, dimensions, and per-chunk CRC32 checks
-- `POST /api/generate` -> Validate PNG + compile payload + pack `iTXt` polyglot chunk
-- `POST /api/package-zip` -> Create downloadable ZIP containing `.png`, `_standalone.html`, `PixLocket_Viewer.html`, `manifest.json`, `README.txt`
+- `POST /api/generate` -> Compile payload (`template`, `html`, or `bundle`/Vault) and pack into `png`, `jpeg`, or `webp`
+- `POST /api/package-zip` -> Create downloadable ZIP containing `.{png|jpg|webp}`, `_standalone.html`, `PixLocket_Viewer.html`, `manifest.json`, `README.txt`
 - `GET /api/offline-viewer` -> Download `PixLocket_Viewer.html`
-- `POST /api/extract` -> Extract clean HTML & chunk report from any PixLocket PNG
+- `POST /api/extract` -> Extract clean HTML & container report from `.png`, `.jpg`, `.webp`, `.gif`, `.zip`, or `.html`
 - `POST /api/sandbox` & `GET /sandbox/{token}` -> Ephemeral (`TTL 600s`, `no-store`, `X-Robots-Tag: noindex, nofollow`) HTML isolation endpoint framed with `sandbox="allow-scripts allow-modals"`
 
 ## Security Architecture
