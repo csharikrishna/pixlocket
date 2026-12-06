@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import unittest
+import warnings
 
 from fastapi.testclient import TestClient
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import DecodedStreamObject, NameObject
+from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject
 
 from app import app
 from src.pdf_expiry import build_expiring_pdf, PdfExpiryError, MAX_PDF_BYTES
@@ -26,7 +27,10 @@ def sample_pdf(encrypted=False):
 class PdfExpiryTests(unittest.TestCase):
     def test_three_day_deadline_and_document_structure(self):
         now = datetime(2026, 12, 6, 12, tzinfo=timezone.utc)
-        raw, deadline = build_expiring_pdf(sample_pdf(), 4320, now=now)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always', DeprecationWarning)
+            raw, deadline = build_expiring_pdf(sample_pdf(), 4320, now=now)
+        self.assertEqual([w for w in caught if issubclass(w.category, DeprecationWarning)], [])
         self.assertEqual(deadline, now + timedelta(days=3))
         doc = PdfReader(BytesIO(raw), strict=True)
         self.assertEqual(len(doc.pages), 2)
@@ -43,9 +47,58 @@ class PdfExpiryTests(unittest.TestCase):
         js = str(root['/Names']['/JavaScript']['/Names'][1].get_object()['/JS'])
         self.assertIn(f'< {int(deadline.timestamp() * 1000)}', js)
         self.assertIn('layers[i].state = valid', js)
+        self.assertIn('doc.dirty = false', js)
         self.assertIn('Document expired', js)
         for unsafe in ('launchURL', 'saveAs', 'submitForm', 'setInterval', 'closeDoc'):
             self.assertNotIn(unsafe, js)
+
+    def test_indirect_annots_landscape_and_inherited_resources(self):
+        writer = PdfWriter()
+        p1 = writer.add_blank_page(792, 612)
+        link = writer._add_object(DictionaryObject({
+            NameObject('/Type'): NameObject('/Annot'),
+            NameObject('/Subtype'): NameObject('/Link'),
+            NameObject('/Rect'): ArrayObject([]),
+        }))
+        p1[NameObject('/Annots')] = writer._add_object(ArrayObject([link]))
+        s1 = DecodedStreamObject()
+        s1.set_data(b'BT /F9 12 Tf 40 500 Td (Landscape page) Tj ET')
+        p1[NameObject('/Contents')] = writer._add_object(s1)
+        pages_node = p1['/Parent'].get_object()
+        pages_node[NameObject('/Resources')] = DictionaryObject({
+            NameObject('/Font'): DictionaryObject({
+                NameObject('/F9'): DictionaryObject({
+                    NameObject('/Type'): NameObject('/Font'),
+                    NameObject('/Subtype'): NameObject('/Type1'),
+                    NameObject('/BaseFont'): NameObject('/Helvetica'),
+                })
+            })
+        })
+        if '/Resources' in p1:
+            del p1['/Resources']
+        buf = BytesIO()
+        writer.write(buf)
+
+        out_bytes, _ = build_expiring_pdf(buf.getvalue(), 60)
+        doc = PdfReader(BytesIO(out_bytes), strict=False)
+        self.assertEqual(len(doc.pages), 2)
+        self.assertEqual(float(doc.pages[1].mediabox.width), 792)
+        self.assertEqual(float(doc.pages[1].mediabox.height), 612)
+        self.assertIn('/Font', doc.pages[1]['/Resources'])
+        self.assertIn('/Properties', doc.pages[1]['/Resources'])
+
+        bad_writer = PdfWriter()
+        bad_page = bad_writer.add_blank_page(300, 400)
+        note = bad_writer._add_object(DictionaryObject({
+            NameObject('/Type'): NameObject('/Annot'),
+            NameObject('/Subtype'): NameObject('/Text'),
+            NameObject('/Rect'): ArrayObject([]),
+        }))
+        bad_page[NameObject('/Annots')] = bad_writer._add_object(ArrayObject([note]))
+        bad_buf = BytesIO()
+        bad_writer.write(bad_buf)
+        with self.assertRaises(PdfExpiryError):
+            build_expiring_pdf(bad_buf.getvalue(), 5)
 
     def test_invalid_inputs(self):
         for raw, minutes in [(b'not pdf', 1), (b'%PDF-invalid', 1),

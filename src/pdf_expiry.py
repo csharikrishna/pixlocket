@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from io import BytesIO
 
 from pypdf import PdfReader, PdfWriter
+from pypdf.actions import JavaScript
 from pypdf.generic import (
     ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, TextStringObject,
 )
@@ -63,14 +64,15 @@ def build_expiring_pdf(raw: bytes, minutes: int, *, now: datetime | None = None)
         raise PdfExpiryError('Creation time must include a timezone.')
     deadline = (now.astimezone(timezone.utc) + timedelta(minutes=minutes)).replace(microsecond=0)
     try:
-        reader = PdfReader(BytesIO(raw), strict=True)
+        reader = PdfReader(BytesIO(raw), strict=False)
         if reader.is_encrypted:
             raise PdfExpiryError('Password-protected PDFs are not supported.')
-        root = reader.trailer['/Root']
+        root = reader.root_object
         if any(key in root for key in ('/AcroForm', '/OCProperties', '/Perms', '/Collection', '/AA')):
             raise PdfExpiryError('Forms, signatures, portfolios and existing layers are not supported.')
         names = root.get('/Names')
-        if names is not None and any(key in names.get_object() for key in ('/JavaScript', '/EmbeddedFiles')):
+        names_obj = names.get_object() if names is not None else None
+        if isinstance(names_obj, DictionaryObject) and any(key in names_obj for key in ('/JavaScript', '/EmbeddedFiles')):
             raise PdfExpiryError('PDFs containing embedded scripts or attachments are not supported.')
         if not 1 <= len(reader.pages) <= MAX_PAGES:
             raise PdfExpiryError('Use a PDF with 1–100 pages.')
@@ -82,7 +84,11 @@ def build_expiring_pdf(raw: bytes, minutes: int, *, now: datetime | None = None)
             OCGs=ArrayObject([layer]), D=_dict(BaseState=_name('OFF'),
             OFF=ArrayObject([layer]), Order=ArrayObject([layer])))
         for original in reader.pages:
-            if any(a.get_object().get('/Subtype') != '/Link' for a in original.get('/Annots', [])):
+            raw_annots = original.get('/Annots')
+            annots = raw_annots.get_object() if raw_annots is not None else []
+            if isinstance(annots, (ArrayObject, list, tuple)) and any(
+                a is not None and a.get_object().get('/Subtype') != '/Link' for a in annots
+            ):
                 raise PdfExpiryError('PDFs with comments, widgets or other annotations are not supported.')
             page = writer.add_page(original, excluded_keys=('/Annots', '/AA', '/B', '/Metadata', '/PieceInfo'))
             resources = DictionaryObject(page['/Resources']) if '/Resources' in page else DictionaryObject()
@@ -99,15 +105,18 @@ def build_expiring_pdf(raw: bytes, minutes: int, *, now: datetime | None = None)
                 _stream(writer, b'/OC /PixLocketExpiry BDC\n'), *parts,
                 _stream(writer, b'\nEMC\n')])
         stamp = int(deadline.timestamp() * 1000)
-        writer.add_js(
-            '(function(doc){\n'
-            f'  var valid = new Date().getTime() < {stamp};\n'
-            '  try {\n'
-            '    var layers = doc.getOCGs() || [];\n'
-            f'    for (var i=0; i<layers.length; i++) if (layers[i].name === "{LAYER}") layers[i].state = valid;\n'
-            '  } catch (e) {}\n'
-            '  if (!valid) app.alert("Document expired. Contact the sender for a new copy.");\n'
-            '})(this);'
+        writer.add_open_action(
+            JavaScript(
+                '(function(doc){\n'
+                f'  var valid = new Date().getTime() < {stamp};\n'
+                '  try {\n'
+                '    var layers = doc.getOCGs() || [];\n'
+                f'    for (var i=0; i<layers.length; i++) if (layers[i].name === "{LAYER}") layers[i].state = valid;\n'
+                '    if (typeof doc.dirty === "boolean") doc.dirty = false;\n'
+                '  } catch (e) {}\n'
+                '  if (!valid) app.alert("Document expired. Contact the sender for a new copy.");\n'
+                '})(this);'
+            )
         )
         writer.add_metadata({'/Title': 'PixLocket time-limited PDF', '/Subject': 'Experimental expiry; not DRM',
                              '/PixLocketExpiryUTC': deadline.isoformat()})
