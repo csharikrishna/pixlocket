@@ -102,3 +102,11 @@ vercel deploy --prod
 - [AI Coding Agent Guide (`AGENTS.md`)](AGENTS.md)
 - [Claude / Quick Handoff (`CLAUDE.md`)](CLAUDE.md)
 - [LLMs Discovery Summary (`llms.txt`)](frontend/public/llms.txt)
+
+## Experimental PDF expiry
+
+Visit `/pdf-expiry` after rebuilding the frontend. Supports PDFs up to **10 MB** across two modes: **Browser Timed HTML (`.html`)** (built client-side for Chrome, Edge, Firefox, and Brave—renders until the UTC deadline with a live timer, then clears and shows an expired screen) and **Acrobat OCG (`.pdf`)** (up to 500 static pages with document-open JavaScript for Adobe Acrobat Reader desktop). This is **not DRM**: local clocks, DevTools/source inspection, layers, or extraction can bypass client-side expiry. See [PDF expiry lab](docs/PDF_EXPIRY.md) for details.
+
+### Hosted first-open expiry (optional)
+
+For Chrome/Edge, `/api/timed-reader` produces a PDF access ticket and browser link with a persistent server-controlled deadline. The direct reading link starts the timer automatically in a visible browser tab and the viewer blanks the document at expiry. Requires internet access, a persistent server and creator key; disabled on Vercel. See [setup and limitations](docs/HOSTED_TIMED_READER.md).

@@ -13,5 +13,6 @@ PixLocket inserts an uncompressed PNG `iTXt` chunk (`PixLocket HTML`) immediatel
 - [Template Gallery](/templates): Live customizable preview and source code for all 10 offline-ready templates.
 - [Technical Architecture & Walkthrough](/learn): Interactive 5-step PNG hex anatomy (`Signature`, `IHDR`, `iTXt`, `<plaintext>` trap, `IEND`) and SVG pipeline diagram.
 - [Photo Unlocker](/unlock): CRC32-verified extractor mounting reveals safely inside ephemeral `/sandbox/{token}` iframes (`sandbox="allow-scripts allow-modals"`).
+- [Experimental PDF Expiry Lab](/pdf-expiry): Time-limited static PDF visibility control (`OCG` + open-time JavaScript) for compatible desktop readers (experimental, not DRM).
 - [Full Machine Context](/llms-full.txt): Complete API, PNG `iTXt` format spec, template catalog, and security guardrails.
 - [Offline Unlocker Download](/api/offline-viewer): Self-contained `PixLocket_Viewer.html` for zero-install unlocking anywhere.

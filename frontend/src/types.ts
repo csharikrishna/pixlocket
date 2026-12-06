@@ -1,4 +1,4 @@
-export type NavPage = 'studio' | 'templates' | 'learn' | 'extract'
+export type NavPage = 'studio' | 'templates' | 'learn' | 'extract' | 'pdf-expiry'
 
 export type PayloadMode = 'template' | 'html' | 'bundle'
 

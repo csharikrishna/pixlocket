@@ -38,6 +38,7 @@ PixLocket is a local-first full-stack web studio and Python toolkit that embeds 
 - `POST /api/package-zip` -> Create downloadable ZIP containing `.{png|jpg|webp}`, `_standalone.html`, `PixLocket_Viewer.html`, `manifest.json`, `README.txt`
 - `GET /api/offline-viewer` -> Download `PixLocket_Viewer.html`
 - `POST /api/extract` -> Extract clean HTML & container report from `.png`, `.jpg`, `.webp`, `.gif`, `.zip`, or `.html`
+- `POST /api/pdf-expiry` -> Wrap a static PDF (up to 3 MB / 100 pages) inside a default-hidden OCG layer with UTC open-time JavaScript visibility control (experimental, not DRM)
 - `POST /api/sandbox` & `GET /sandbox/{token}` -> Ephemeral (`TTL 600s`, `no-store`, `X-Robots-Tag: noindex, nofollow`) HTML isolation endpoint framed with `sandbox="allow-scripts allow-modals"`
 
 ## Security Architecture

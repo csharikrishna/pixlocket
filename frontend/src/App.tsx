@@ -18,6 +18,7 @@ import { ImageDropPanel } from './components/ImageDropPanel'
 import { PayloadPanel } from './components/PayloadPanel'
 import { WebGLDarkroomHero } from './components/WebGLDarkroomHero'
 
+const PdfExpiryPage = lazy(() => import('./components/PdfExpiryPage').then((m) => ({ default: m.PdfExpiryPage })))
 const LearnPage = lazy(() => import('./components/LearnPage').then((m) => ({ default: m.LearnPage })))
 const TemplateGallery = lazy(() =>
   import('./components/TemplateGallery').then((m) => ({ default: m.TemplateGallery }))
@@ -54,6 +55,11 @@ const ROUTE_META: Record<NavPage, { title: string; description: string; path: st
       'Step through PNG IHDR, iTXt, and IDAT chunks interactively and learn how to lock and unlock dual-nature PNGs safely.',
     path: '/learn',
   },
+  'pdf-expiry': {
+    title: 'Experimental PDF Expiry — PixLocket',
+    description: 'Create a time-limited PDF for compatible desktop viewers. Experimental, not DRM.',
+    path: '/pdf-expiry',
+  },
   extract: {
     title: 'Unlock Any PixLocket PNG Photo — Instant Sandbox Revealer',
     description:
@@ -64,6 +70,7 @@ const ROUTE_META: Record<NavPage, { title: string; description: string; path: st
 
 function pageFromLocation(): NavPage {
   const path = window.location.pathname.replace(/\/+$/, '') || '/'
+  if (path === '/pdf-expiry') return 'pdf-expiry'
   if (path === '/templates') return 'templates'
   if (path === '/learn') return 'learn'
   if (path === '/extract' || path === '/unlock') return 'extract'
@@ -301,6 +308,7 @@ export default function App() {
     { id: 'templates', label: 'Templates' },
     { id: 'learn', label: 'Learn' },
     { id: 'extract', label: 'Unlock' },
+    { id: 'pdf-expiry', label: 'PDF Expiry' },
   ]
 
   return (
@@ -326,7 +334,7 @@ export default function App() {
           </button>
 
           {/* Desktop Machined Channel Strip */}
-          <nav className="hidden items-stretch divide-x divide-white/10 border-x border-white/10 md:flex" aria-label="Main navigation">
+          <nav className="hidden items-stretch divide-x divide-white/10 border-x border-white/10 lg:flex" aria-label="Main navigation">
             {navItems.map((item) => {
               const active = page === item.id
               return (
@@ -365,7 +373,7 @@ export default function App() {
               type="button"
               aria-label="Toggle navigation menu"
               onClick={() => setMobileNavOpen((v) => !v)}
-              className="chamfer-sm inline-flex h-9 w-9 items-center justify-center border border-white/15 bg-white/5 text-[#fff6ea] md:hidden"
+              className="chamfer-sm inline-flex h-9 w-9 items-center justify-center border border-white/15 bg-white/5 text-[#fff6ea] lg:hidden"
             >
               {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -374,7 +382,7 @@ export default function App() {
 
         {/* Mobile Sheet */}
         {mobileNavOpen && (
-          <nav className="border-t border-white/10 bg-[#130f13]/95 px-5 py-4 backdrop-blur-xl md:hidden">
+          <nav className="border-t border-white/10 bg-[#130f13]/95 px-5 py-4 backdrop-blur-xl lg:hidden">
             <div className="flex flex-col divide-y divide-white/10">
               {navItems.map((item) => (
                 <button
@@ -529,6 +537,7 @@ export default function App() {
           {page === 'learn' && <LearnPage />}
 
           {page === 'extract' && <UnlockPage />}
+          {page === 'pdf-expiry' && <PdfExpiryPage />}
         </Suspense>
       </main>
 
