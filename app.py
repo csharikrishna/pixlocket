@@ -245,6 +245,11 @@ async def api_pdf_expiry(
     })
 
 
+from src.timed_reader import router as timed_reader_router
+
+app.include_router(timed_reader_router)
+
+
 @app.get("/api/health")
 def health() -> dict[str, object]:
     return {"ok": True, "name": "PixLocket", "version": "2.1.0", "mode": "local-only"}
