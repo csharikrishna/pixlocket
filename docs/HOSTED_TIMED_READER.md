@@ -1,6 +1,6 @@
 # Hosted first-open expiry (opt-in prototype)
 
-This mode creates a normal PDF access ticket with a clickable HTTPS link; original content is not in the ticket. The recipient explicitly clicks Start reading, so link scanners and status checks do not start the clock. Each ticket has one shared server-controlled deadline, stored in SQLite. Every page request is checked.
+This mode creates a normal PDF access ticket with a clickable HTTPS link; original content is not in the ticket. The recipient opens the direct reading link (or clicks the optional PDF ticket link). A visible, non-prerendered browser tab automatically starts reading; no extra Start button. Plain HTTP GETs and status checks do not start the clock. Automated scanners that actually execute the viewer as a visible browser could still activate a ticket. Each ticket has one shared server-controlled deadline, stored in SQLite. Every page request is checked.
 
 ## Setup
 
@@ -10,7 +10,7 @@ Start python app.py, visit /api/timed-reader directly, enter the key and upload 
 
 ## Acceptance
 
-Open a ticket, confirm status alone does not activate it, click Start reading, close and reopen at 60 seconds (same deadline), reopen at 120 seconds (locked). Check direct page requests return HTTP 410 after expiry; change recipient clock; restart server with same DB; test concurrent first starts. Run python -m unittest discover -s tests -v. Browser behavior still requires manual verification.
+Open a ticket, confirm status alone does not activate it, open the direct reading link, close and reopen at 60 seconds (same deadline), reopen at 120 seconds (locked). Check direct page requests return HTTP 410 after expiry; change recipient clock; restart server with same DB; test concurrent first starts. Run python -m unittest discover -s tests -v. The reader keeps a white paper surface after expiry and clears all page imagery. A small toolbar notice explains the expiry. Chromium browser acceptance is also covered by the separate Playwright CI test; actual Chrome and Edge manual checks remain useful.
 
 ## Constraints
 

@@ -252,7 +252,7 @@ export function PdfExpiryPage() {
 
         <div className="mb-6 rounded-2xl border border-[#ffb24d]/40 bg-[#ffb24d]/[0.07] p-5">
           <h2 className="font-display text-xl font-bold text-[#fff8ee]">Hosted first-open expiry</h2>
-          <p className="mt-2 text-sm text-[#d8c4b4]">Share a normal PDF access ticket or link. The server starts the countdown when the recipient chooses to read, preserves it across reopening and denies new pages after expiry. Internet and a configured persistent server required.</p>
+          <p className="mt-2 text-sm text-[#d8c4b4]">Share a normal PDF access ticket or link. The server starts the countdown automatically when the recipient opens the reading link, preserves it across reopening and denies new pages after expiry. Internet and a configured persistent server required.</p>
           <a href="/api/timed-reader" className="mt-4 inline-flex rounded-lg border border-[#ffb24d] px-4 py-2 text-sm font-semibold text-[#ffb24d]">Open hosted timed reader →</a>
         </div>
         <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">

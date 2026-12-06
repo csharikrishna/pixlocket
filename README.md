@@ -109,4 +109,4 @@ Visit `/pdf-expiry` after rebuilding the frontend. Supports PDFs up to **10 MB**
 
 ### Hosted first-open expiry (optional)
 
-For Chrome/Edge, `/api/timed-reader` produces a PDF access ticket and browser link with a persistent server-controlled deadline. Requires internet access, a persistent server and creator key; disabled on Vercel. See [setup and limitations](docs/HOSTED_TIMED_READER.md).
+For Chrome/Edge, `/api/timed-reader` produces a PDF access ticket and browser link with a persistent server-controlled deadline. The direct reading link starts the timer automatically in a visible browser tab and the viewer blanks the document at expiry. Requires internet access, a persistent server and creator key; disabled on Vercel. See [setup and limitations](docs/HOSTED_TIMED_READER.md).
