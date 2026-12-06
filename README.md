@@ -102,3 +102,7 @@ vercel deploy --prod
 - [AI Coding Agent Guide (`AGENTS.md`)](AGENTS.md)
 - [Claude / Quick Handoff (`CLAUDE.md`)](CLAUDE.md)
 - [LLMs Discovery Summary (`llms.txt`)](frontend/public/llms.txt)
+
+## Experimental PDF expiry
+
+Visit `/pdf-expiry` after rebuilding the frontend. Upload a static PDF (up to 3 MB / 100 pages), choose a lifespan, and download a new PDF. A visible notice is followed by the original pages in a default-hidden PDF layer. A fixed document-open JavaScript check attempts to show that layer before the UTC deadline in compatible desktop readers. This is **not DRM**: local clocks, layers, extraction, saving and unsupported readers can bypass the restriction. No file deletion, OS actions, network callbacks or persistent background jobs. See [PDF expiry lab](docs/PDF_EXPIRY.md) for supported inputs and manual verification.

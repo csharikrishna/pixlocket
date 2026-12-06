@@ -19,7 +19,8 @@ from typing import Any, Literal
 import zipfile
 import zlib
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -45,6 +46,7 @@ from src.png_bundle import (
 )
 from src.templates import list_templates, render_template
 from src.viewer_template import generate_offline_viewer_html
+from src.pdf_expiry import MAX_PDF_BYTES, MAX_MINUTES, PdfExpiryError, build_expiring_pdf
 
 ROOT = Path(__file__).resolve().parent
 ASSET_DIR = ROOT / "assets"
@@ -201,6 +203,26 @@ async def security_headers_middleware(request: Request, call_next) -> Response:
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return response
+
+
+@app.post("/api/pdf-expiry")
+async def api_pdf_expiry(request: Request, minutes: int = Query(4320, ge=1, le=MAX_MINUTES)) -> Response:
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/pdf":
+        raise HTTPException(status_code=415, detail="Send an application/pdf body.")
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > MAX_PDF_BYTES:
+            raise HTTPException(status_code=413, detail="PDF exceeds the 3 MB limit.")
+        data.extend(chunk)
+    try:
+        result, deadline = await run_in_threadpool(build_expiring_pdf, bytes(data), minutes)
+    except PdfExpiryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(result, media_type="application/pdf", headers={
+        "Content-Disposition": 'attachment; filename="pixlocket-expiring.pdf"',
+        "X-PixLocket-Expires-At": deadline.isoformat(),
+        "Cache-Control": "no-store",
+    })
 
 
 @app.get("/api/health")
