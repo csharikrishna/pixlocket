@@ -46,7 +46,13 @@ from src.png_bundle import (
 )
 from src.templates import list_templates, render_template
 from src.viewer_template import generate_offline_viewer_html
-from src.pdf_expiry import MAX_PDF_BYTES, MAX_MINUTES, PdfExpiryError, build_expiring_pdf
+from src.pdf_expiry import (
+    MAX_MINUTES,
+    MAX_PDF_BYTES,
+    PdfExpiryError,
+    build_browser_timed_pdf_html,
+    build_expiring_pdf,
+)
 
 ROOT = Path(__file__).resolve().parent
 ASSET_DIR = ROOT / "assets"
@@ -206,14 +212,28 @@ async def security_headers_middleware(request: Request, call_next) -> Response:
 
 
 @app.post("/api/pdf-expiry")
-async def api_pdf_expiry(request: Request, minutes: int = Query(4320, ge=1, le=MAX_MINUTES)) -> Response:
+async def api_pdf_expiry(
+    request: Request,
+    minutes: int = Query(4320, ge=1, le=MAX_MINUTES),
+    output_format: Literal["pdf", "html"] = Query("pdf"),
+) -> Response:
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/pdf":
         raise HTTPException(status_code=415, detail="Send an application/pdf body.")
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > MAX_PDF_BYTES:
-            raise HTTPException(status_code=413, detail="PDF exceeds the 3 MB limit.")
+            raise HTTPException(status_code=413, detail="PDF exceeds the 10 MB limit.")
         data.extend(chunk)
+    if output_format == "html":
+        try:
+            html_out, deadline = await run_in_threadpool(build_browser_timed_pdf_html, bytes(data), minutes)
+        except PdfExpiryError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return Response(html_out, media_type="text/html; charset=utf-8", headers={
+            "Content-Disposition": 'attachment; filename="pixlocket-timed.html"',
+            "X-PixLocket-Expires-At": deadline.isoformat(),
+            "Cache-Control": "no-store",
+        })
     try:
         result, deadline = await run_in_threadpool(build_expiring_pdf, bytes(data), minutes)
     except PdfExpiryError as exc:

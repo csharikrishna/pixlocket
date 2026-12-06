@@ -8,7 +8,12 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject
 
 from app import app
-from src.pdf_expiry import build_expiring_pdf, PdfExpiryError, MAX_PDF_BYTES
+from src.pdf_expiry import (
+    MAX_PDF_BYTES,
+    PdfExpiryError,
+    build_browser_timed_pdf_html,
+    build_expiring_pdf,
+)
 
 
 def sample_pdf(encrypted=False):
@@ -107,6 +112,19 @@ class PdfExpiryTests(unittest.TestCase):
             with self.subTest(minutes=minutes), self.assertRaises(PdfExpiryError):
                 build_expiring_pdf(raw, minutes)
 
+    def test_browser_timed_html_escapes_filename_and_respects_limit(self):
+        now = datetime(2026, 12, 6, 12, tzinfo=timezone.utc)
+        doc, deadline = build_browser_timed_pdf_html(
+            sample_pdf(),
+            1,
+            filename='<script>alert(1)</script>.pdf',
+            now=now,
+        )
+        self.assertEqual(deadline, now + timedelta(minutes=1))
+        self.assertNotIn('<script>alert(1)</script>', doc)
+        self.assertIn('id="pdf-payload"', doc)
+        self.assertIn('showExpired()', doc)
+
     def test_api(self):
         client = TestClient(app)
         response = client.post('/api/pdf-expiry?minutes=1', content=sample_pdf(),
@@ -116,6 +134,13 @@ class PdfExpiryTests(unittest.TestCase):
         self.assertEqual(response.headers['cache-control'], 'no-store')
         self.assertTrue(response.headers['x-pixlocket-expires-at'])
         self.assertTrue(response.content.startswith(b'%PDF-'))
+
+        html_resp = client.post('/api/pdf-expiry?minutes=1&output_format=html', content=sample_pdf(),
+                                headers={'Content-Type': 'application/pdf'})
+        self.assertEqual(html_resp.status_code, 200)
+        self.assertTrue(html_resp.headers['content-type'].startswith('text/html'))
+        self.assertIn('PIXLOCKET · TIMED READER', html_resp.text)
+
         self.assertEqual(client.post('/api/pdf-expiry', content=b'no').status_code, 415)
         self.assertEqual(client.post('/api/pdf-expiry?minutes=0', content=sample_pdf(),
                                     headers={'Content-Type': 'application/pdf'}).status_code, 422)

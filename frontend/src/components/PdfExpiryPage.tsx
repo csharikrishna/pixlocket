@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
-import { Check, Clock3, Download, FileText, ShieldAlert, UploadCloud, X } from 'lucide-react'
+import { Check, Clock3, Download, FileText, Globe, ShieldAlert, UploadCloud, X } from 'lucide-react'
 
-const MAX_BYTES = 3 * 1024 * 1024
+const MAX_BYTES = 10 * 1024 * 1024
 const DURATIONS = [
   { value: 1, label: '1 minute (quick test)' },
   { value: 60, label: '1 hour' },
@@ -11,16 +11,163 @@ const DURATIONS = [
   { value: 43200, label: '30 days' },
 ]
 
+type ExpiryTarget = 'browser' | 'acrobat'
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function safeJsonForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+}
+
+async function fileToBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (bytes.length < 5 || String.fromCharCode(...bytes.slice(0, 5)) !== '%PDF-') {
+    throw new Error('Selected file is not a valid PDF document.')
+  }
+  const chunks: string[] = []
+  const step = 0x8000
+  for (let i = 0; i < bytes.length; i += step) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + step)))
+  }
+  return btoa(chunks.join(''))
+}
+
+function buildBrowserTimedHtmlClient(b64: string, filename: string, minutes: number): { html: string; expiresIso: string } {
+  const deadlineMs = Math.floor(Date.now() / 1000) * 1000 + minutes * 60 * 1000
+  const expiresIso = new Date(deadlineMs).toISOString()
+  const safeTitle = escapeHtml(filename || 'document.pdf')
+  const metaJson = safeJsonForScript({
+    filename: filename || 'document.pdf',
+    expiresAtMs: deadlineMs,
+    expiresIso,
+  })
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>${safeTitle} — PixLocket Timed PDF</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0d0a0c; color: #fff6ea; font-family: system-ui, -apple-system, sans-serif; }
+  .bar { height: 50px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #161116; border-bottom: 1px solid rgba(255, 178, 77, 0.25); }
+  .brand { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: #ffb24d; white-space: nowrap; }
+  .meta { font-size: 13px; color: #d8c4b4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .timer { font-family: ui-monospace, monospace; font-size: 13px; font-weight: 600; padding: 5px 10px; border: 1px solid rgba(255, 178, 77, 0.4); background: rgba(234, 88, 12, 0.14); color: #ffb24d; white-space: nowrap; }
+  #stage { height: calc(100vh - 50px); width: 100%; display: flex; align-items: center; justify-content: center; }
+  iframe { width: 100%; height: 100%; border: 0; background: #1d1a1d; }
+  .expired-card { max-width: 480px; margin: 24px; padding: 28px; border-radius: 16px; border: 1px solid rgba(234, 88, 12, 0.45); background: #161116; text-align: center; }
+  .expired-card h1 { margin: 0 0 10px; font-size: 24px; color: #ffb24d; }
+  .expired-card p { margin: 8px 0; font-size: 14px; line-height: 1.55; color: #d8c4b4; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <span class="brand">PIXLOCKET · TIMED READER</span>
+  <span id="doc-name" class="meta"></span>
+  <span id="countdown" class="timer">Checking deadline…</span>
+</header>
+<main id="stage"></main>
+<script id="pdf-meta" type="application/json">${metaJson}</script>
+<script id="pdf-payload" type="text/plain">${b64}</script>
+<script>
+(function () {
+  var meta = JSON.parse(document.getElementById('pdf-meta').textContent);
+  var payloadEl = document.getElementById('pdf-payload');
+  var stage = document.getElementById('stage');
+  var timerEl = document.getElementById('countdown');
+  document.getElementById('doc-name').textContent = meta.filename;
+  var blobUrl = null;
+  var tickId = null;
+
+  function showExpired() {
+    if (tickId !== null) {
+      clearInterval(tickId);
+      tickId = null;
+    }
+    if (blobUrl) {
+      try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+      blobUrl = null;
+    }
+    if (payloadEl) payloadEl.textContent = '';
+    timerEl.textContent = 'EXPIRED';
+    stage.innerHTML = '';
+    var card = document.createElement('div');
+    card.className = 'expired-card';
+    var h = document.createElement('h1');
+    h.textContent = 'Document expired';
+    var p1 = document.createElement('p');
+    p1.textContent = 'The viewing window ended on ' + new Date(meta.expiresAtMs).toLocaleString() + '.';
+    var p2 = document.createElement('p');
+    p2.textContent = 'Contact the sender for a fresh copy. (Experimental browser visibility lock; not DRM.)';
+    card.appendChild(h);
+    card.appendChild(p1);
+    card.appendChild(p2);
+    stage.appendChild(card);
+  }
+
+  function fmtLeft(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000));
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var sec = s % 60;
+    return (h > 0 ? String(h).padStart(2, '0') + ':' : '') + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  }
+
+  if (Date.now() >= meta.expiresAtMs) {
+    showExpired();
+    return;
+  }
+
+  var bin = atob(payloadEl.textContent.trim());
+  var bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  var frame = document.createElement('iframe');
+  frame.title = meta.filename;
+  frame.src = blobUrl;
+  stage.appendChild(frame);
+
+  function updateClock() {
+    var rem = meta.expiresAtMs - Date.now();
+    if (rem <= 0) {
+      showExpired();
+      return;
+    }
+    timerEl.textContent = 'EXPIRES IN ' + fmtLeft(rem);
+  }
+  updateClock();
+  tickId = setInterval(updateClock, 500);
+})();
+</script>
+</body>
+</html>`
+  return { html, expiresIso }
+}
+
 export function PdfExpiryPage() {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [target, setTarget] = useState<ExpiryTarget>('browser')
   const [minutes, setMinutes] = useState(4320)
   const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [expires, setExpires] = useState('')
-  const [result, setResult] = useState<Blob | null>(null)
+  const [result, setResult] = useState<{ blob: Blob; ext: 'html' | 'pdf' } | null>(null)
 
   function resetResult() {
     setResult(null)
@@ -34,7 +181,7 @@ export function PdfExpiryPage() {
     setFile(null)
     if (!next) return
     if (!next.name.toLowerCase().endsWith('.pdf') || next.size > MAX_BYTES || !next.size) {
-      setError('Choose a non-empty PDF file no larger than 3 MB.')
+      setError('Choose a non-empty PDF file no larger than 10 MB.')
       return
     }
     setFile(next)
@@ -45,23 +192,30 @@ export function PdfExpiryPage() {
     resetResult()
     setBusy(true)
     try {
-      const response = await fetch('/api/pdf-expiry?minutes=' + minutes, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/pdf' },
-        body: file,
-        cache: 'no-store',
-      })
-      if (!response.ok) {
-        const body = await response.json().catch(() => null)
-        throw new Error(typeof body?.detail === 'string' ? body.detail : 'PDF generation failed.')
+      if (target === 'browser') {
+        const b64 = await fileToBase64(file)
+        const { html, expiresIso } = buildBrowserTimedHtmlClient(b64, file.name, minutes)
+        setExpires(expiresIso)
+        setResult({ blob: new Blob([html], { type: 'text/html;charset=utf-8' }), ext: 'html' })
+      } else {
+        const response = await fetch('/api/pdf-expiry?minutes=' + minutes, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/pdf' },
+          body: file,
+          cache: 'no-store',
+        })
+        if (!response.ok) {
+          const body = await response.json().catch(() => null)
+          throw new Error(typeof body?.detail === 'string' ? body.detail : 'PDF generation failed.')
+        }
+        if (!response.headers.get('content-type')?.startsWith('application/pdf')) {
+          throw new Error('The server did not return a PDF.')
+        }
+        setExpires(response.headers.get('X-PixLocket-Expires-At') || '')
+        setResult({ blob: await response.blob(), ext: 'pdf' })
       }
-      if (!response.headers.get('content-type')?.startsWith('application/pdf')) {
-        throw new Error('The server did not return a PDF.')
-      }
-      setExpires(response.headers.get('X-PixLocket-Expires-At') || '')
-      setResult(await response.blob())
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'PDF generation failed.')
+      setError(e instanceof Error ? e.message : 'Generation failed.')
     } finally {
       setBusy(false)
     }
@@ -69,10 +223,11 @@ export function PdfExpiryPage() {
 
   function download() {
     if (!result || !file) return
-    const url = URL.createObjectURL(result)
+    const url = URL.createObjectURL(result.blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = file.name.replace(/\.pdf$/i, '') + '-expiring.pdf'
+    anchor.download =
+      file.name.replace(/\.pdf$/i, '') + (result.ext === 'html' ? '-timed.html' : '-expiring.pdf')
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
@@ -91,7 +246,7 @@ export function PdfExpiryPage() {
             Time-limited PDFs.
           </h1>
           <p className="mt-4 text-base leading-relaxed text-[#d8c4b4]">
-            Wrap static PDF pages inside a default-hidden optional-content layer with a fixed document-open expiry check. Designed for Adobe Acrobat Reader desktop with zero recipient software installation.
+            Set an expiry timer on PDFs up to 10 MB. Choose the Browser Timed HTML edition for Chrome, Edge, Firefox, or Brave, or export an OCG-layered PDF for Adobe Acrobat Reader desktop.
           </p>
         </div>
 
@@ -102,12 +257,12 @@ export function PdfExpiryPage() {
                 <FileText className="h-5 w-5 shrink-0 text-[#ffb24d]" /> Configure Expiring PDF
               </h2>
               <span className="shrink-0 font-mono text-[11px] uppercase tracking-[0.16em] text-[#a79586]">
-                Max 3 MB · 100 pp
+                Max 10 MB · {target === 'browser' ? 'Any pages' : '500 pp max'}
               </span>
             </div>
 
             <label className="mt-6 block text-xs font-semibold uppercase tracking-[0.16em] text-[#d8c4b4]" htmlFor="pdf-source">
-              1. Source Static PDF
+              1. Source PDF (up to 10 MB)
             </label>
             <div
               onDragOver={(e) => {
@@ -149,7 +304,7 @@ export function PdfExpiryPage() {
                     Drop a PDF here or <span className="text-[#ffb24d] underline decoration-[#ffb24d]/50 underline-offset-4">browse files</span>
                   </p>
                   <p className="font-mono text-[11px] text-[#9b897b]">
-                    Static documents only · No forms, encryption, or embedded scripts
+                    Up to 10 MB · Browser HTML runs offline client-side
                   </p>
                 </button>
               ) : (
@@ -157,7 +312,7 @@ export function PdfExpiryPage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-[#fff8ee]">{file.name}</p>
                     <p className="font-mono mt-0.5 text-xs text-[#ffb24d]">
-                      {(file.size / 1024).toFixed(1)} KB · Ready to wrap
+                      {(file.size / 1024 / 1024 >= 1 ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : `${(file.size / 1024).toFixed(1)} KB`)} · Ready
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -183,8 +338,56 @@ export function PdfExpiryPage() {
               )}
             </div>
 
+            <span className="mt-6 block text-xs font-semibold uppercase tracking-[0.16em] text-[#d8c4b4]">
+              2. Target Viewer Mode
+            </span>
+            <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setTarget('browser')
+                  resetResult()
+                }}
+                className={`rounded-xl border p-3.5 text-left transition ${
+                  target === 'browser'
+                    ? 'border-[#ffb24d] bg-[#ffb24d]/12 text-[#fff8ee]'
+                    : 'border-white/15 bg-[#130f13]/70 text-[#d8c4b4] hover:border-white/30'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <Globe className="h-4 w-4 text-[#ffb24d]" />
+                  <span>Browser Timed (.html)</span>
+                </div>
+                <p className="mt-1 text-xs text-[#b5a395]">
+                  Works in Chrome, Edge, Firefox, Brave. Live countdown + auto-lock on reopen.
+                </p>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setTarget('acrobat')
+                  resetResult()
+                }}
+                className={`rounded-xl border p-3.5 text-left transition ${
+                  target === 'acrobat'
+                    ? 'border-[#ffb24d] bg-[#ffb24d]/12 text-[#fff8ee]'
+                    : 'border-white/15 bg-[#130f13]/70 text-[#d8c4b4] hover:border-white/30'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <FileText className="h-4 w-4 text-[#ffb24d]" />
+                  <span>Acrobat OCG (.pdf)</span>
+                </div>
+                <p className="mt-1 text-xs text-[#b5a395]">
+                  PDF-native layer + JS. Requires Adobe Acrobat Reader desktop.
+                </p>
+              </button>
+            </div>
+
             <label htmlFor="pdf-duration" className="mt-6 block text-xs font-semibold uppercase tracking-[0.16em] text-[#d8c4b4]">
-              2. Document Lifespan (UTC)
+              3. Document Lifespan (UTC)
             </label>
             <select
               id="pdf-duration"
@@ -212,7 +415,10 @@ export function PdfExpiryPage() {
                 onChange={(e) => setAccepted(e.target.checked)}
               />
               <span>
-                I understand this is an experimental visibility control, not encryption or DRM. A notice cover page is prepended, and links or navigation metadata are omitted.
+                I understand this is an experimental visibility control, not encryption or DRM.
+                {target === 'acrobat'
+                  ? ' A notice cover page is prepended, and links or navigation metadata are omitted.'
+                  : ' Inspecting the HTML source or altering the system clock can reveal the embedded PDF.'}
               </span>
             </label>
 
@@ -222,7 +428,11 @@ export function PdfExpiryPage() {
               onClick={generate}
               className="chamfer-a mt-6 flex w-full cursor-pointer items-center justify-center gap-2 bg-gradient-to-r from-[#ea580c] via-[#f59e0b] to-[#ffb24d] px-5 py-3.5 text-sm font-bold text-[#140d0a] shadow-lg transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {busy ? 'Generating time-limited PDF…' : 'Generate time-limited PDF'}
+              {busy
+                ? 'Preparing time-limited output…'
+                : target === 'browser'
+                  ? 'Generate browser timed HTML'
+                  : 'Generate time-limited PDF'}
             </button>
 
             {error && (
@@ -236,7 +446,8 @@ export function PdfExpiryPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="flex items-center gap-1.5 text-sm font-semibold text-[#fff8ee]">
-                      <Check className="h-4 w-4 text-[#ffb24d]" /> Your time-limited PDF is ready
+                      <Check className="h-4 w-4 text-[#ffb24d]" />
+                      {result.ext === 'html' ? 'Your browser timed file is ready' : 'Your time-limited PDF is ready'}
                     </p>
                     {expires && (
                       <p className="font-mono mt-1 text-xs text-[#d8c4b4]">
@@ -250,7 +461,8 @@ export function PdfExpiryPage() {
                   onClick={download}
                   className="chamfer-sm mt-4 flex w-full cursor-pointer items-center justify-center gap-2 border border-[#ffb24d]/60 bg-[#171214] px-4 py-2.5 text-sm font-semibold text-[#ffb24d] hover:bg-[#ffb24d]/10"
                 >
-                  <Download className="h-4 w-4" /> Download expiring PDF
+                  <Download className="h-4 w-4" />
+                  {result.ext === 'html' ? 'Download timed HTML (open in any browser)' : 'Download expiring PDF'}
                 </button>
               </div>
             )}
@@ -259,16 +471,16 @@ export function PdfExpiryPage() {
           <div className="space-y-6">
             <div className="glass-dark-card rounded-2xl p-6">
               <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[#fff8ee]">
-                <Clock3 className="h-5 w-5 text-[#ffb24d]" /> How it works
+                <Clock3 className="h-5 w-5 text-[#ffb24d]" /> How both modes work
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-[#d8c4b4]">
-                PixLocket prepends a visible expiry cover page and wraps all original pages inside an Optional Content Group (<code className="text-[#ffb24d]">/OCProperties</code>) whose default state is <code className="text-[#ffb24d]">OFF</code>.
+                <strong className="text-[#fff8ee]">Browser Timed (.html):</strong> Built 100% locally in your browser up to 10 MB. Displays the PDF natively with a live countdown banner until the UTC deadline, then destroys the blob view and shows a locked notice immediately on reopen.
               </p>
               <p className="mt-3 text-sm leading-relaxed text-[#d8c4b4]">
-                A document-open JavaScript check compares the reader’s local clock against the embedded UTC deadline: before expiry it reveals the layer cleanly; after expiry it leaves original pages hidden and raises an alert.
+                <strong className="text-[#fff8ee]">Acrobat OCG (.pdf):</strong> Prepends a cover notice and puts static pages inside an Optional Content Group (<code className="text-[#ffb24d]">/BaseState /OFF</code>) toggled at open time by Adobe Acrobat JavaScript.
               </p>
               <p className="font-mono mt-4 rounded-lg border border-white/10 bg-[#130f13] px-3 py-2 text-xs text-[#d8c4b4]">
-                Target reader: Adobe Acrobat Reader desktop (JavaScript enabled).
+                No Adobe Acrobat? Use Browser Timed (.html) for Chrome, Edge, Firefox, or Brave.
               </p>
             </div>
 
@@ -277,10 +489,10 @@ export function PdfExpiryPage() {
                 <ShieldAlert className="h-5 w-5" /> Important limitations
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-[#d8c4b4]">
-                This mechanism is experimental visibility control—not cryptographic DRM. Browser PDF viewers and JS-disabled readers may ignore the script and render blank or readable pages regardless of deadline.
+                Raw <code className="text-[#ffb24d]">.pdf</code> files opened directly in browser PDF viewers do not run Acrobat <code className="text-[#ffb24d]">doc.getOCGs()</code> scripts. Neither mode is cryptographic DRM: system clock edits, DevTools/source inspection, layer panels, or raw byte extraction can defeat offline expiry.
               </p>
               <p className="mt-3 text-sm leading-relaxed text-[#d8c4b4]">
-                Local clock edits, layer panels, raw extraction, or saving unlocked copies can defeat expiry. Uploads are converted in memory on the PixLocket server; do not upload confidential files, interactive forms, signatures, or attachments.
+                Browser Timed (.html) stays 100% client-side; Acrobat OCG (.pdf) uploads to the PixLocket server (local server allows 10 MB; hosted Vercel serverless caps HTTP payloads around 4.5 MB). Do not use either mode for secrets.
               </p>
             </div>
           </div>
