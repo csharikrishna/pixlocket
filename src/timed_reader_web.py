@@ -29,7 +29,7 @@ body.reader-mode #clock{color:#f3f4f6}
 </style><script defer src="/api/timed-reader/script.js"></script></head>
 <body><header><a href="/pdf-expiry">pixlocket / Document lab</a><span id="clock"></span></header>
 <main><section id="creator" hidden><h1>Hosted timed PDF</h1><p>Send a PDF access ticket or link. The timer begins automatically when the document link is opened in a visible browser tab. All copies share one deadline. The original PDF is never sent to the reader.</p>
-<form id="form"><label>PDF (5 MB, 50 pages maximum)<input id="file" type="file" accept=".pdf,application/pdf" required></label>
+<form id="form"><label>PDF (10 MB, 200 pages maximum)<input id="file" type="file" accept=".pdf,application/pdf" required></label>
 <label>Minutes from first start (1–43200)<input id="minutes" type="number" min="1" max="43200" step="1" value="2" required></label>
 <label>Server creator key<input id="key" type="password" minlength="32" autocomplete="off" required></label>
 <p>Pages are rasterized on your configured server. Only upload documents you have permission to share. Screenshots and previously captured images cannot be revoked.</p>
@@ -89,7 +89,7 @@ if(token){
  $('creator').hidden=false;
  $('form').onsubmit=async e=>{
   e.preventDefault();$('createBtn').disabled=true;$('share').hidden=true;message('Rendering document…');
-  try{const file=$('file').files[0];if(!file||file.size>5*1024*1024)throw new Error('Select a PDF of 5 MB or less.');
+  try{const file=$('file').files[0];if(!file||file.size>10*1024*1024)throw new Error('Select a PDF of 10 MB or less.');
   const r=await fetch(base+'/create?minutes='+encodeURIComponent($('minutes').value),{method:'POST',headers:{'Content-Type':'application/pdf','Authorization':'Bearer '+$('key').value},body:file,cache:'no-store'});
   const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:'Creation failed.');
   if(ticketUrl)URL.revokeObjectURL(ticketUrl);const bytes=Uint8Array.from(atob(data.ticket_base64),c=>c.charCodeAt(0));ticketUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));

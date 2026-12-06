@@ -24,10 +24,10 @@ from starlette.concurrency import run_in_threadpool
 from src.timed_reader_web import HTML, JS
 
 router = APIRouter(prefix="/api/timed-reader")
-MAX_INPUT = 5 * 1024 * 1024
-MAX_PAGES = 50
-MAX_RENDERED = 20 * 1024 * 1024
-MAX_STORAGE = 100 * 1024 * 1024
+MAX_INPUT = 10 * 1024 * 1024
+MAX_PAGES = 200
+MAX_RENDERED = 40 * 1024 * 1024
+MAX_STORAGE = 150 * 1024 * 1024
 UNOPENED_MS = 30 * 86400 * 1000
 RENDER_LOCK = threading.Lock()
 HEADERS = {"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache",
@@ -88,22 +88,26 @@ def render(raw):
     with RENDER_LOCK:
         try:
             with closing(pdfium.PdfDocument(raw)) as pdf:
-                if not 1 <= len(pdf) <= MAX_PAGES:
-                    raise HTTPException(422, "Use 1–50 pages.")
-                for i in range(len(pdf)):
+                page_total = len(pdf)
+                if not 1 <= page_total <= MAX_PAGES:
+                    raise HTTPException(422, f"Use 1–{MAX_PAGES} pages.")
+                max_dim = 1400 if page_total > 60 else 1800
+                max_scale = 2.0 if page_total > 60 else 2.5
+                jpeg_quality = 80 if page_total > 60 else 88
+                for i in range(page_total):
                     with closing(pdf[i]) as page:
                         w, h = page.get_size()
                         if not (1 <= w <= 20000 and 1 <= h <= 20000):
                             raise HTTPException(422, "Unsupported page dimensions.")
-                        scale = min(2.5, 1800 / max(w, h))
+                        scale = min(max_scale, max_dim / max(w, h))
                         with closing(page.render(scale=scale)) as bitmap:
                             with bitmap.to_pil().convert("RGB") as img:
                                 out = BytesIO()
-                                img.save(out, format="JPEG", quality=88)
+                                img.save(out, format="JPEG", quality=jpeg_quality)
                                 data = out.getvalue()
                         total += len(data)
                         if total > MAX_RENDERED:
-                            raise HTTPException(422, "Rendered pages exceed 20 MB.")
+                            raise HTTPException(422, "Rendered pages exceed 40 MB.")
                         result.append(data)
         except HTTPException:
             raise
@@ -223,7 +227,7 @@ async def create(request: Request, minutes: int = Query(2, ge=1, le=43200)):
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > MAX_INPUT:
-            raise HTTPException(413, "PDF exceeds 5 MB.")
+            raise HTTPException(413, "PDF exceeds 10 MB.")
         raw.extend(chunk)
     pages = await run_in_threadpool(render, bytes(raw))
     return await run_in_threadpool(store, path, pages, minutes, origin)
