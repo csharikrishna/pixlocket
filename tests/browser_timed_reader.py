@@ -1,4 +1,5 @@
 """Real browser acceptance test; run separately from normal unit discovery."""
+from contextlib import closing
 from io import BytesIO
 import os
 from pathlib import Path
@@ -21,7 +22,7 @@ from app import app
 
 class BrowserTimedReaderTest(unittest.TestCase):
     def test_auto_start_reopen_and_live_blank(self):
-        with TemporaryDirectory() as tmp, socket.socket() as sock:
+        with TemporaryDirectory(ignore_cleanup_errors=True) as tmp, socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
             origin = f"http://127.0.0.1:{port}"
@@ -53,12 +54,15 @@ class BrowserTimedReaderTest(unittest.TestCase):
                     url = r.json()["url"]
                     token = url.split("#")[1]
                     # Use a shortened test duration before activation, never a production API bypass.
-                    with sqlite3.connect(db) as conn:
+                    with closing(sqlite3.connect(db)) as conn, conn:
                         conn.execute("UPDATE timed_docs SET duration=12000")
                     status = lambda: httpx.post(base + "/status", json={"token":token})
                     self.assertIsNone(status().json()["started"])
                     with sync_playwright() as p:
-                        browser = p.chromium.launch()
+                        try:
+                            browser = p.chromium.launch()
+                        except Exception:
+                            browser = p.chromium.launch(channel="msedge")
                         first = browser.new_page()
                         first.goto(url)
                         expect(first.locator("#pageImage")).to_be_visible(timeout=8000)

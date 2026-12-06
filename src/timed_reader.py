@@ -41,7 +41,7 @@ def now_ms():
 def config():
     path = os.environ.get("PIXLOCKET_TIMED_DB", "")
     key = os.environ.get("PIXLOCKET_TIMED_ADMIN_KEY", "")
-    origin = os.environ.get("PIXLOCKET_PUBLIC_ORIGIN", "").rstrip("/")
+    origin = (os.environ.get("PIXLOCKET_PUBLIC_ORIGIN") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
     u = urlsplit(origin)
     if (os.environ.get("VERCEL") or not path or not Path(path).is_absolute()
             or len(key) < 32 or not u.hostname or u.username or u.password
@@ -53,6 +53,7 @@ def config():
 
 
 def connect(path):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
